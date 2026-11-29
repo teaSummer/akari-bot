@@ -4,7 +4,7 @@ from core.builtins.bot import Bot
 from core.builtins.message.internal import I18NContext, Plain
 from core.component import module
 from core.utils.game import PlayState, GAME_EXPIRED
-from core.utils.petal import cost_petal, gained_petal, lost_petal
+from core.utils.petal import cost_petal, gained_petal
 from core.utils.func import is_int
 from core.utils.random import Random
 
@@ -17,20 +17,58 @@ no_solution_lst = [
     "n.a.",
 ]
 
+EXPR_TRANSLATION = str.maketrans(
+    {
+        "＋": "+",
+        "−": "-",
+        "×": "*",
+        "÷": "/",
+        "（": "(",
+        "）": ")",
+        "【": "(",
+        "】": ")",
+        "[": "(",
+        "]": ")",
+    }
+)
+
+RESULT_TRANSLATION = str.maketrans({
+    "*": "×",
+    "/": "÷",
+})
+
+
+def normalize_expr(expr):
+    return expr.replace("\\", "").translate(EXPR_TRANSLATION)
+
+
+def format_expr(expr):
+    expr = normalize_expr(expr)
+    result = []
+    depth = 0
+    for char in expr:
+        if char == "(":
+            depth += 1
+            result.append("[" if depth > 1 else "(")
+        elif char == ")":
+            result.append("]" if depth > 1 else ")")
+            depth -= 1
+        else:
+            result.append(char.translate(RESULT_TRANSLATION))
+    return "".join(result)
+
 
 def calc(expr):
-    expr = expr.replace("\\", "")
     try:
-        return simple_eval(expr)
+        return simple_eval(normalize_expr(expr))
     except Exception:
         return None
 
 
 def check_valid(expr):
-    expr = expr.replace(" ", "")
+    expr = normalize_expr(expr).replace(" ", "")
 
     operators = {"+", "-", "*", "/"}
-    num_counts = 0
     open_parens = 0
     prev_char = ""
 
@@ -40,15 +78,10 @@ def check_valid(expr):
         if is_int(char):
             while i < len(expr) and is_int(expr[i]):
                 i += 1
-            num_counts += 1
             prev_char = "X"
             continue
         if char in operators:
-            if char == "-" and prev_char in ("", "("):
-                prev_char = "~"
-                i += 1
-                continue
-            if prev_char in operators or prev_char in ("", "(", "~"):
+            if prev_char in operators or prev_char in ("", "("):
                 return False
             prev_char = char
             i += 1
@@ -67,9 +100,6 @@ def check_valid(expr):
             prev_char = char
             i += 1
             continue
-        if char == "\\":  # expr may have additional escape chars
-            i += 1
-            continue
         return False
 
     if open_parens != 0:
@@ -81,6 +111,7 @@ def check_valid(expr):
 
 
 def contains_all_numbers(expr, numbers):
+    expr = normalize_expr(expr)
     used_numbers = [str(num) for num in numbers]
     used_count = {str(num): 0 for num in numbers}
     i = 0
@@ -166,7 +197,9 @@ tf = module(
 
 @tf.command("{{I18N:twenty_four.help}}")
 async def _(msg: Bot.MessageSession):
-    play_state = PlayState("twenty_four", msg)
+    # 24 点游戏按成员隔离：同一群组内允许不同成员同时进行自己的对局。
+    # wait_next_message 本身也按发送者登记等待任务，因此答案不会串到其他成员的对局。
+    play_state = PlayState(f"twenty_four:{msg.session_info.sender_id}", msg)
     if play_state.check():
         await msg.finish(I18NContext("game.message.running"))
 
@@ -175,39 +208,57 @@ async def _(msg: Bot.MessageSession):
         play_state.update(numbers=numbers)
         solution = find_solution(numbers)
 
-        answer = await msg.wait_next_message(I18NContext("twenty_four.message", numbers=numbers), timeout=GAME_EXPIRED)
-        expr = answer.as_display(text_only=True)
-        if play_state.check():
-            play_state.disable()
+        prompt = I18NContext("twenty_four.message", numbers=numbers)
+        while True:
+            answer = await msg.wait_next_message(
+                prompt,
+                timeout=GAME_EXPIRED,
+            )
+            # 数字组合只在开局时发送一次；错误答案后的下一轮仅继续等待回复。
+            prompt = None
+            expr = answer.as_display(text_only=True)
+
             if expr.lower() in no_solution_lst:
                 if solution:
-                    solution = solution[0]
-                    if msg.session_info.support_markdown:
-                        solution = solution.replace("*", "\\*")
-                    send = [I18NContext("twenty_four.message.incorrect.have_solution", solution=solution)]
-                    if g_msg := (g_msg := await lost_petal(msg, 1)):
-                        send.append(g_msg)
-                else:
-                    send = [I18NContext("twenty_four.message.correct")]
-                    if g_msg := await gained_petal(msg, 1):
-                        send.append(g_msg)
-                await answer.finish(send)
-            if check_valid(expr):
-                result = calc(expr)
-                if result is None:
-                    await answer.finish(I18NContext("twenty_four.message.incorrect.invalid"))
-                elif abs(result - 24) < 1e-10 and contains_all_numbers(expr, numbers):
-                    send = [I18NContext("twenty_four.message.correct")]
-                    if g_msg := await gained_petal(msg, 1):
-                        send.append(g_msg)
-                    await answer.finish(send)
-                await answer.finish(I18NContext("twenty_four.message.incorrect"))
-            await answer.finish(I18NContext("twenty_four.message.incorrect.invalid"))
+                    await answer.send_message(I18NContext("twenty_four.message.incorrect.have_solution", solution=solution[0]))
+                    continue
+
+                play_state.disable()
+                send = [I18NContext("twenty_four.message.correct")]
+                if g_msg := await gained_petal(msg, 1):
+                    send.append(g_msg)
+                return await answer.finish(send)
+
+            if not check_valid(expr):
+                await answer.send_message(I18NContext("twenty_four.message.incorrect.invalid"))
+                continue
+
+            result = calc(expr)
+            if result is None:
+                await answer.send_message(I18NContext("twenty_four.message.incorrect.invalid"))
+                continue
+
+            if abs(result - 24) < 1e-10 and contains_all_numbers(expr, numbers):
+                play_state.disable()
+                send = [I18NContext("twenty_four.message.correct")]
+                if g_msg := await gained_petal(msg, 1):
+                    send.append(g_msg)
+                return await answer.finish(send)
+
+            play_state.disable()
+            if not await cost_petal(msg, 1, send_prompt=False):
+                await answer.send_message(I18NContext("petal.message.cost.not_enough"))
+                return await answer.finish(
+                    I18NContext("twenty_four.message.incorrect.result", expr=format_expr(expr), result=result)
+                )
+            await answer.finish(
+                I18NContext("twenty_four.message.incorrect.result", expr=format_expr(expr), result=result)
+            )
 
 
 @tf.command("stop {{I18N:game.help.stop}}")
 async def _(msg: Bot.MessageSession):
-    play_state = PlayState("twenty_four", msg)
+    play_state = PlayState(f"twenty_four:{msg.session_info.sender_id}", msg)
     if play_state.check():
         play_state.disable()
         await msg.finish(I18NContext("game.message.stop"))
@@ -217,7 +268,7 @@ async def _(msg: Bot.MessageSession):
 @tf.command("solve <num1> <num2> <num3> <num4> {{I18N:twenty_four.help.solve}}")
 async def _(msg: Bot.MessageSession, num1: int, num2: int, num3: int, num4: int):
     numbers = (num1, num2, num3, num4)
-    play_state = PlayState("twenty_four", msg)
+    play_state = PlayState(f"twenty_four:{msg.session_info.sender_id}", msg)
     if play_state.check():
         await msg.finish(I18NContext("twenty_four.message.solve.running"))
     if not all(1 <= x <= 13 for x in numbers):

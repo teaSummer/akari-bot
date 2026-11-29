@@ -3,11 +3,13 @@ from copy import deepcopy
 from core.builtins.bot import Bot
 from core.builtins.message.internal import I18NContext, Plain
 from core.builtins.parser.command import CommandParser
+from core.builtins.session.tasks import SessionTaskManager
 from core.component import module
 from core.constants.exceptions import InvalidHelpDocTypeError
-from core.database.models import ModuleStatus
+from core.database.models import ModuleStatus, SenderUnionInfo
 from core.loader import ModulesManager
 from core.logger import Logger
+from core.utils.game import PlayState
 from modules.core.common_tools.help import check_context_admin, modules_list_help
 
 # 模块受限成因到提示文案的映射，键取自 Module.unsupported_reason() 的返回值。
@@ -52,6 +54,261 @@ m = module(
     },
     doc=True,
 )
+
+
+@m.command(
+    [
+        "limit reset <module> {{I18N:core.help.setup.module.limit.reset}}",
+        "limit <module> <limit> <window> <scope> {{I18N:core.help.setup.module.limit}}",
+        "cooldown reset <module> <scope> {{I18N:core.help.setup.module.cooldown.reset}}",
+        "cooldown <module> <second> <scope> {{I18N:core.help.setup.module.cooldown.module}}",
+        "block reset <module> [<member>] {{I18N:core.help.setup.module.block.reset}}",
+        "block <module> [<member>] {{I18N:core.help.setup.module.block}}",
+        "{{I18N:core.help.setup.module}}",
+    ],
+    required_admin=True,
+)
+async def _(msg: Bot.MessageSession):
+    action = next((name for name in ("limit", "cooldown", "block") if msg.parsed_msg.get(name, False)), "")
+    if not action:
+        target_data = msg.session_info.target_union_info.target_data or {}
+        configured = target_data.get("module_rate_limits") or {}
+        limit_lines = []
+        for name, config in sorted(configured.items()):
+            if not isinstance(config, dict):
+                continue
+            if "limit" in config or "scope" in config:
+                config = {
+                    "member": {
+                        "limit": int(config.get("limit", 0)),
+                        "window": int(config.get("window", 60)),
+                    }
+                }
+            for scope in ("member", "group"):
+                value = config.get(scope)
+                if not isinstance(value, dict):
+                    continue
+                try:
+                    limit = int(value.get("limit", 0))
+                    window = int(value.get("window", 60))
+                except (TypeError, ValueError):
+                    continue
+                if limit > 0:
+                    limit_lines.append(
+                        I18NContext(
+                            "core.message.setup.module-limit.list.item",
+                            module=name,
+                            limit=limit,
+                            window=window,
+                            scope=scope,
+                        )
+                    )
+
+        configured_blocks = target_data.get("module_blocks") or {}
+        block_lines = []
+        for name, config in sorted(configured_blocks.items()):
+            if not isinstance(config, dict):
+                continue
+            if config.get("group"):
+                block_lines.append(I18NContext("core.message.setup.module-block.list.item.group", module=name))
+            for member_id in config.get("members") or []:
+                block_lines.append(
+                    I18NContext("core.message.setup.module-block.list.item.member", module=name, member=member_id)
+                )
+
+        cooldown_lines = []
+        for name, config in sorted((target_data.get("module_cooldowns") or {}).items()):
+            if not isinstance(config, dict):
+                continue
+            for scope in ("member", "group"):
+                seconds = int(config.get(scope, 0) or 0)
+                if seconds > 0:
+                    cooldown_lines.append(
+                        I18NContext(
+                            "core.message.setup.module.list.cooldown.item",
+                            module="全部模块" if name == "all" else name,
+                            time=seconds,
+                            scope=scope,
+                        )
+                    )
+        sections = [
+            I18NContext(
+                "core.message.setup.module.list.cooldown",
+                time=int(target_data.get("cooldown_time", 0)),
+            )
+        ]
+        if cooldown_lines:
+            sections.append(
+                I18NContext(
+                    "core.message.setup.module.list.cooldown.configured",
+                    cooldowns=msg.session_info.locale.t("message.delimiter").join(str(line) for line in cooldown_lines),
+                )
+            )
+        if limit_lines:
+            sections.append(
+                I18NContext(
+                    "core.message.setup.module.list.limits",
+                    limits=msg.session_info.locale.t("message.delimiter").join(str(line) for line in limit_lines),
+                )
+            )
+        else:
+            sections.append(I18NContext("core.message.setup.module.list.limits.none"))
+        if block_lines:
+            sections.append(
+                I18NContext(
+                    "core.message.setup.module.list.blocks",
+                    blocks=msg.session_info.locale.t("message.delimiter").join(str(line) for line in block_lines),
+                )
+            )
+        else:
+            sections.append(I18NContext("core.message.setup.module.list.blocks.none"))
+        await msg.finish(
+            I18NContext(
+                "core.message.setup.module.list",
+                settings="\n".join(str(section) for section in sections),
+            )
+        )
+
+    modules = ModulesManager.return_modules_list(
+        target_from=msg.session_info.target_from,
+        client_name=msg.session_info.client_name,
+    )
+    module_arg = msg.parsed_msg.get("<module>")
+    reset = bool(msg.parsed_msg.get("reset", False))
+    if action == "cooldown" and module_arg:
+        module_name = str(module_arg).split()[0]
+        if module_name == "all":
+            canonical = "all"
+        else:
+            resolved = ModulesManager.get_module_and_alias_first_words(module_name) or [module_name]
+            canonical = next((name for name in resolved if name in modules), None)
+            if canonical is None:
+                await msg.finish(I18NContext("core.message.module.enable.not_found", module=module_name))
+        scope = str(msg.parsed_msg.get("<scope>") or "").strip().lower()
+        if scope not in {"member", "group"}:
+            await msg.finish(I18NContext("core.message.setup.module-limit.invalid"))
+        try:
+            second = 0 if reset else int(msg.parsed_msg.get("<second>"))
+        except (TypeError, ValueError):
+            await msg.finish(I18NContext("core.message.setup.cooldown.invalid"))
+        if not 0 <= second <= 86_400:
+            await msg.finish(I18NContext("core.message.setup.cooldown.invalid"))
+        if not await msg.session_info.target_union_info.set_module_cooldown(canonical, second, scope):
+            await msg.finish(I18NContext("core.message.setup.module.invalid"))
+        await msg.finish(I18NContext("core.message.setup.module-cooldown.success", module="全部模块" if canonical == "all" else canonical, time=second, scope=scope))
+
+    if not module_arg:
+        await msg.finish(I18NContext("core.message.setup.module.invalid"))
+
+    module_name = str(module_arg).split()[0]
+    canonical = "all" if module_name == "all" else None
+    module = None
+    if canonical is None:
+        resolved = ModulesManager.get_module_and_alias_first_words(module_name) or [module_name]
+        canonical = next((name for name in resolved if name in modules), None)
+        if canonical is None:
+            await msg.finish(I18NContext("core.message.module.enable.not_found", module=module_name))
+        module = modules[canonical]
+
+    if action == "limit":
+        if module is not None and (module.base or module.hidden or module.required_admin or module.required_superuser):
+            await msg.finish(I18NContext("core.message.setup.module-limit.invalid"))
+        if reset:
+            for scope in ("member", "group"):
+                if not await msg.session_info.target_union_info.set_module_rate_limit(canonical, 0, 60, scope):
+                    await msg.finish(I18NContext("core.message.setup.module-limit.invalid"))
+            await msg.finish(I18NContext("core.message.setup.module-limit.reset.success", module=canonical))
+        try:
+            limit = int(msg.parsed_msg.get("<limit>"))
+            window = int(msg.parsed_msg.get("<window>"))
+            scope = str(msg.parsed_msg.get("<scope>") or "").strip().lower()
+        except (TypeError, ValueError):
+            await msg.finish(I18NContext("core.message.setup.module-limit.invalid"))
+        if not 0 <= limit <= 1_000_000 or not 1 <= window <= 86_400 or scope not in {"member", "group"}:
+            await msg.finish(I18NContext("core.message.setup.module-limit.invalid"))
+        if not await msg.session_info.target_union_info.set_module_rate_limit(canonical, limit, window, scope):
+            await msg.finish(I18NContext("core.message.setup.module-limit.invalid"))
+        await msg.finish(
+            I18NContext(
+                "core.message.setup.module-limit.success",
+                module="全部模块" if canonical == "all" else canonical,
+                limit=limit,
+                window=window,
+                scope=scope,
+            )
+        )
+
+    if action == "block":
+        member = str(msg.parsed_msg.get("<member>") or "").strip() or None
+        member_union_id = None
+        target_member = None
+        if member:
+            target_member = await SenderUnionInfo.get_by_sender_id(member)
+            member_union_id = target_member.union_id
+        if canonical != "all" and (module.base or module.hidden or module.required_superuser):
+            await msg.finish(I18NContext("core.message.setup.module-block.invalid"))
+        if member and msg.check_super_user():
+            sender_info = msg.session_info.sender_union_info
+            global_blocks = list((sender_info.sender_data or {}).get("global_module_blocks") or [])
+            is_global_blocked = canonical in global_blocks
+            await msg.send_message(
+                I18NContext(
+                    "core.message.setup.module-block.global.confirm",
+                    action="解除全局封禁" if reset else "全局封禁",
+                    module=canonical,
+                    member=member,
+                )
+            )
+            answer = await msg.wait_next_message(timeout=30)
+            response = answer.as_display(text_only=True).strip().lower()
+            if response in {"all", "yes", "y", "是", "全部", "所有群组"}:
+                if reset:
+                    global_blocks = [name for name in global_blocks if name != canonical]
+                elif canonical not in global_blocks:
+                    global_blocks.append(canonical)
+                await target_member.edit_sender_data("global_module_blocks", global_blocks or None)
+                return await answer.finish(
+                    I18NContext(
+                        "core.message.setup.module-block.global.reset.success" if reset else "core.message.setup.module-block.global.success",
+                        module=canonical,
+                        member=member,
+                    )
+                )
+            elif response in {"local", "no", "n", "否", "仅当前群组", "当前群组"}:
+                await msg.session_info.target_union_info.set_module_block(canonical, member_union_id, not reset)
+                return await answer.finish(
+                    I18NContext(
+                        "core.message.setup.module-block.reset.success" if reset else "core.message.setup.module-block.success",
+                        module=canonical,
+                        member=member,
+                    )
+                )
+            else:
+                return await answer.finish(I18NContext("core.message.setup.module-block.global.cancel"))
+        await msg.session_info.target_union_info.set_module_block(canonical, member_union_id, not reset)
+        if reset:
+            await msg.finish(
+                I18NContext("core.message.setup.module-block.reset.success", module=canonical, member=member or "group")
+            )
+        await msg.finish(
+            I18NContext("core.message.setup.module-block.success", module=canonical, member=member or "group")
+        )
+
+    await msg.finish(I18NContext("core.message.setup.module.invalid"))
+
+
+
+@m.command("stop [global] {{I18N:game.help.stop}}", required_admin=True)
+async def _(msg: Bot.MessageSession):
+    if msg.parsed_msg.get("global", False):
+        if not msg.check_super_user():
+            await msg.finish(I18NContext("parser.superuser.permission.denied"))
+        count = PlayState.disable_all()
+        count += SessionTaskManager.cancel_all()
+    else:
+        count = PlayState.disable_channel_all(msg)
+        count += await SessionTaskManager.cancel_channel_all(msg)
+    await msg.finish(I18NContext("core.message.module.stop" if count else "core.message.module.stop.none"))
 
 
 @m.command(

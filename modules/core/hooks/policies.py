@@ -37,6 +37,17 @@ def _sender_scope_key(msg) -> str | None:
     return msg.session_info.sender_union_id or msg.session_info.sender_id
 
 
+def _global_module_blocks(sender_info) -> set[str]:
+    """Return validated global module block entries from sender JSON data."""
+    sender_data = getattr(sender_info, "sender_data", None) or {}
+    if not isinstance(sender_data, dict):
+        return set()
+    blocks = sender_data.get("global_module_blocks")
+    if not isinstance(blocks, list):
+        return set()
+    return {name for name in blocks if isinstance(name, str)}
+
+
 @policies.hook(point=HookPoint.SESSION_READY, priority=10, name="inbound_gate", server_scope=True)
 async def _inbound_gate(ctx: "Bot.ParserHookContext"):
     msg = ctx.msg
@@ -58,42 +69,71 @@ async def _inbound_gate(ctx: "Bot.ParserHookContext"):
     return None
 
 
-async def _check_target_cooldown(msg, ctx: "Bot.ParserHookContext"):
-    cooldown_time = int(msg.session_info.target_union_info.target_data.get("cooldown_time", 0))
-    if not cooldown_time or await msg.check_permission():
+async def _check_target_cooldown(msg, ctx: "Bot.ParserHookContext", module_name: str | None = None):
+    if await msg.check_permission():
+        return None
+
+    target_data = msg.session_info.target_union_info.target_data
+    module_name = module_name or ""
+    cooldowns = target_data.get("module_cooldowns") or {}
+    module_config = cooldowns.get(module_name) if module_name else None
+    default_config = cooldowns.get("all")
+    # 模块专属配置优先于全模块默认；同一层级成员配置优先于全群配置。
+    seconds = 0
+    scope = "member"
+    selected_name = "all"
+    for name, config in ((module_name, module_config), ("all", default_config)):
+        if not isinstance(config, dict):
+            continue
+        if int(config.get("member", 0) or 0) > 0:
+            seconds, scope, selected_name = int(config["member"]), "member", name
+            break
+        if int(config.get("group", 0) or 0) > 0:
+            seconds, scope, selected_name = int(config["group"]), "group", name
+            break
+    if not seconds:
+        # 兼容旧版 target-wide 冷却设置，仍按成员分别计时。
+        seconds = int(target_data.get("cooldown_time", 0) or 0)
+        selected_name = "all"
+    if seconds <= 0:
         return None
 
     target_record = target_cooldown_counter[msg.session_info.channel_key]
-    sender_key = _sender_scope_key(msg)
-    sender_record = target_record.get(sender_key)
+    record_key = f"module:{selected_name}:{scope}"
+    scope_record = target_record.get(record_key)
+    if not isinstance(scope_record, ExpiringTempDict):
+        scope_record = ExpiringTempDict(root=False)
+        target_record[record_key] = scope_record
+    sender_key = _sender_scope_key(msg) if scope == "member" else "__group__"
+    sender_record = scope_record.get(sender_key)
     if not sender_record:
-        sender_record = ExpiringTempDict(data={"notified": False}, exp=cooldown_time, root=False)
-        target_record[sender_key] = sender_record
+        sender_record = ExpiringTempDict(data={"notified": False}, exp=seconds, root=False)
+        scope_record[sender_key] = sender_record
         return None
 
     if not sender_record.is_expired():
         if not sender_record.get("notified", False):
             sender_record["notified"] = True
-            elapsed = cooldown_time - (time.time() - sender_record.ts)
-            return ctx.Stop(message=I18NContext("message.cooldown.manual", time=int(elapsed)))
+            elapsed = seconds - (time.time() - sender_record.ts)
+            return ctx.Stop(message=I18NContext("message.cooldown.manual", time=max(1, int(elapsed + 0.999))))
         return ctx.Stop()
 
     sender_record.refresh()
     sender_record["notified"] = False
-    sender_record.exp = cooldown_time
+    sender_record.exp = seconds
     return None
 
 
 @policies.hook(point=HookPoint.COMMAND_PREPARE, priority=5, name="cooldown", server_scope=True, timeout=0)
 async def _command_cooldown(ctx: "Bot.ParserHookContext"):
-    return await _check_target_cooldown(ctx.msg, ctx)
+    return await _check_target_cooldown(ctx.msg, ctx, ctx.module_name or ctx.command_first_word)
 
 
 @policies.hook(point=HookPoint.REGEX_PREPARE, priority=15, name="cooldown", server_scope=True, timeout=0)
 async def _regex_cooldown(ctx: "Bot.ParserHookContext"):
     if not ctx.data.get("show_typing", True):
         return None
-    return await _check_target_cooldown(ctx.msg, ctx)
+    return await _check_target_cooldown(ctx.msg, ctx, ctx.module_name)
 
 
 @policies.hook(point=HookPoint.COMMAND_ROUTE, priority=20, name="muted", server_scope=True)
@@ -117,12 +157,19 @@ async def _check_superuser_or_authorized(msg, module_name: str) -> bool:
         return True
     related_module_names = ModulesManager.get_module_and_alias_first_words(module_name) or [module_name]
     sender_info = msg.session_info.sender_union_info
-    auth_list = sender_info.sender_data.get("module_auth", []) if sender_info else []
+    sender_data = sender_info.sender_data if sender_info else None
+    auth_list = sender_data.get("module_auth", []) if isinstance(sender_data, dict) else []
+    if not isinstance(auth_list, list):
+        return False
     for entry in auth_list:
-        if entry.get("module") in related_module_names:
-            authorizer = await SenderUnionInfo.get_by_sender_id(entry["authorized_by"], create=False)
-            if authorizer and authorizer.superuser:
-                return True
+        if not isinstance(entry, dict) or entry.get("module") not in related_module_names:
+            continue
+        authorizer_id = entry.get("authorized_by")
+        if not isinstance(authorizer_id, str) or not authorizer_id:
+            continue
+        authorizer = await SenderUnionInfo.get_by_sender_id(authorizer_id, create=False)
+        if authorizer and authorizer.superuser:
+            return True
     return False
 
 
@@ -132,7 +179,7 @@ async def _module_route(ctx: "Bot.ParserHookContext"):
     if module is None:
         return None
     msg = ctx.msg
-    module_name = ctx.command_first_word or ctx.module_name or module.module_name
+    module_name = module.module_name
 
     if not module.command_list.set:
         if module.unsupported_reason(msg.session_info) or not module.desc:
@@ -212,6 +259,40 @@ async def _command_authorize(ctx: "Bot.ParserHookContext"):
     return None
 
 
+@policies.hook(point=HookPoint.COMMAND_BEFORE_EXECUTE, priority=40, name="module_rate_limit", server_scope=True, timeout=0)
+async def _module_rate_limit(ctx: "Bot.ParserHookContext"):
+    command = ctx.data.get("command")
+    if command is None:
+        return None
+    msg = ctx.msg
+    module_name = ctx.module_name or ctx.command_first_word
+    if not module_name or msg.check_super_user():
+        return None
+    sender_info = msg.session_info.sender_union_info
+    global_blocks = _global_module_blocks(sender_info)
+    if module_name in global_blocks or "all" in global_blocks:
+        return ctx.Stop(message=I18NContext("core.message.setup.module-block.denied", module=module_name))
+    if msg.session_info.target_union_info.is_module_blocked(
+        module_name, msg.session_info.sender_union_id or msg.session_info.sender_id
+    ):
+        return ctx.Stop(message=I18NContext("core.message.setup.module-block.denied", module=module_name))
+    allowed, remaining, limit, window, _scope = await msg.session_info.target_union_info.consume_module_rate_limit(
+        module_name,
+        msg.session_info.sender_union_id or msg.session_info.sender_id,
+    )
+    if not allowed:
+        return ctx.Stop(
+            message=I18NContext(
+                "core.message.setup.module-limit.exceeded",
+                module=module_name,
+                limit=limit,
+                window=window,
+                time=max(1, int(remaining + 0.999)),
+            )
+        )
+    return None
+
+
 @policies.hook(point=HookPoint.COMMAND_BEFORE_EXECUTE, priority=100, name="locked_prompt", server_scope=True)
 async def _locked_prompt(ctx: "Bot.ParserHookContext"):
     if ctx.data.get("locked"):
@@ -234,6 +315,38 @@ async def _regex_route(ctx: "Bot.ParserHookContext"):
     if msg.session_info.use_running_mention and msg.session_info.bot_name:
         if msg.session_info.bot_name.lower() in trigger_msg.lower() and await ExecutionLockList.is_locked(msg):
             return ctx.Stop(message=I18NContext("parser.command.running.prompt2"))
+    return None
+
+
+@policies.hook(point=HookPoint.REGEX_PREPARE, priority=20, name="module_block", server_scope=True)
+async def _regex_module_block(ctx: "Bot.ParserHookContext"):
+    rfunc = ctx.data.get("regex")
+    module_name = ctx.module_name or ""
+    if rfunc is None or not module_name or ctx.msg.check_super_user():
+        return None
+    sender_info = ctx.msg.session_info.sender_union_info
+    global_blocks = _global_module_blocks(sender_info)
+    if module_name in global_blocks or "all" in global_blocks:
+        return ctx.Stop(message=I18NContext("core.message.setup.module-block.denied", module=module_name))
+    if ctx.msg.session_info.target_union_info.is_module_blocked(
+        module_name, ctx.msg.session_info.sender_union_id or ctx.msg.session_info.sender_id
+    ):
+        return ctx.Stop(message=I18NContext("core.message.setup.module-block.denied", module=module_name))
+    if not ctx.msg.check_super_user():
+        allowed, remaining, limit, window, _scope = await ctx.msg.session_info.target_union_info.consume_module_rate_limit(
+            module_name,
+            ctx.msg.session_info.sender_union_id or ctx.msg.session_info.sender_id,
+        )
+        if not allowed:
+            return ctx.Stop(
+                message=I18NContext(
+                    "core.message.setup.module-limit.exceeded",
+                    module=module_name,
+                    limit=limit,
+                    window=window,
+                    time=max(1, int(remaining + 0.999)),
+                )
+            )
     return None
 
 
