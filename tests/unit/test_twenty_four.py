@@ -1,7 +1,7 @@
 """twenty_four 求解器单元测试 - 表达式枚举与结果校验。"""
 
 from core.tester import func_case, Tester
-from modules.twenty_four import calc, check_valid, contains_all_numbers, find_solution, format_expr
+from modules.twenty_four import calc, check_valid, contains_all_numbers, find_solution
 
 # 需借助除法与括号才能凑成 24 的经典组合，用于检验求解器不止会做整数四则运算。
 TRICKY_NUMBERS = (3, 3, 8, 8)
@@ -64,12 +64,11 @@ async def _test_expression_symbols():
     return all(check_valid(expr) for expr in expressions) and calc("1＋2×[3＋4]") == 15
 
 
-async def _test_expression_result_format():
-    return (
-        format_expr("1＋2×（3＋4）") == "1＋2×(3＋4)"
-        and format_expr("1−2＋3×4") == "1−2＋3×4"
-        and format_expr("1＋2×((3＋4）)") == "1＋2×[(3＋4)]"
-        and format_expr("1＋2×3＋4") == "1＋2×3＋4"
+async def _test_solver_keeps_python_operators():
+    solutions = find_solution(TRICKY_NUMBERS)
+    return bool(solutions) and all(
+        set(expr) <= set("0123456789+-*/()") and ("*" in expr or "/" in expr)
+        for expr in solutions
     )
 
 
@@ -81,7 +80,7 @@ async def test_twenty_four_solver(tester: Tester):
     await tester.test(_test_no_solution_returns_none, "无解返回 None 测试")
     await tester.test(_test_rejects_unary_negative, "24 点禁止负数字面量测试")
     await tester.test(_test_expression_symbols, "24 点表达式符号转换测试")
-    await tester.test(_test_expression_result_format, "24 点错误答案结果格式测试")
+    await tester.test(_test_solver_keeps_python_operators, "24 点解答保留原始四则运算符测试")
 
     return tester
 
