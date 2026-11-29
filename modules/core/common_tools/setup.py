@@ -35,6 +35,28 @@ async def _(msg: Bot.MessageSession):
         await msg.finish(I18NContext("core.message.setup.sign.disable"))
 
 
+@setup.command("sign-message reset {{I18N:core.help.setup.sign-message.reset}}", required_admin=True, load=CoreConfig.enable_petal, priority=2)
+@setup.command("sign-message <message> {{I18N:core.help.setup.sign-message}}", required_admin=True, load=CoreConfig.enable_petal)
+@setup.command("sign-message {{I18N:core.help.setup.sign-message.show}}", required_admin=True, load=CoreConfig.enable_petal)
+async def _(msg: Bot.MessageSession):
+    target_data = msg.session_info.target_union_info.target_data
+    if msg.parsed_msg.get("reset", False):
+        await msg.session_info.target_union_info.edit_target_data("petal_sign_message")
+        await msg.finish(I18NContext("core.message.setup.sign-message.reset.success"))
+
+    if "<message>" in msg.parsed_msg and msg.parsed_msg["<message>"] is not False:
+        message = msg.parsed_msg["<message>"].strip()
+        if not message:
+            await msg.finish(I18NContext("core.message.setup.sign-message.invalid"))
+        await msg.session_info.target_union_info.edit_target_data("petal_sign_message", message)
+        await msg.finish(I18NContext("core.message.setup.sign-message.success", message=message))
+
+    message = target_data.get("petal_sign_message")
+    if message:
+        await msg.finish(I18NContext("core.message.setup.sign-message.show", message=message))
+    await msg.finish(I18NContext("core.message.setup.sign-message.show.none"))
+
+
 @setup.command("emote {{I18N:core.help.setup.emote}}", required_admin=True, load=CoreConfig.use_emote)
 async def _(msg: Bot.MessageSession):
     enabled = msg.session_info.emote_enabled
@@ -42,13 +64,6 @@ async def _(msg: Bot.MessageSession):
     await msg.finish(
         I18NContext("core.message.setup.emote.enable" if not enabled else "core.message.setup.emote.disable")
     )
-
-
-@setup.command("cooldown <second> {{I18N:core.help.setup.cooldown}}", required_admin=True)
-async def _(msg: Bot.MessageSession, second: int):
-    second = 0 if second < 0 else second
-    await msg.session_info.target_union_info.edit_target_data("cooldown_time", second)
-    await msg.finish(I18NContext("core.message.setup.cooldown.success", time=second))
 
 
 @setup.command("invalid-module-prompt {{I18N:core.help.setup.invalid-module-prompt}}", required_admin=True)
@@ -202,6 +217,19 @@ def build_target_rows(msg: Bot.MessageSession) -> list[SettingRow]:
                 "setup sign",
             )
         )
+        sign_message = target_data.get("petal_sign_message")
+        rows.append(
+            SettingRow(
+                label=locale.t("core.message.setup.list.item.sign-message"),
+                value=(
+                    locale.t("core.message.setup.list.value.sign-message", message=sign_message)
+                    if sign_message
+                    else locale.t("message.none")
+                ),
+                action=locale.t("core.message.setup.list.action.modify"),
+                command="setup sign-message ",
+            )
+        )
 
     if CoreConfig.use_emote:
         rows.append(
@@ -224,7 +252,33 @@ def build_target_rows(msg: Bot.MessageSession) -> list[SettingRow]:
             label=locale.t("core.message.setup.list.item.cooldown"),
             value=locale.t("core.message.setup.list.value.cooldown", time=cooldown),
             action=locale.t("core.message.setup.list.action.modify"),
-            command=f"setup cooldown {cooldown}",
+            command=f"module cooldown {cooldown}",
+        ),
+        SettingRow(
+            label=locale.t("core.message.setup.list.item.module"),
+            value=locale.t(
+                "core.message.setup.list.value.module",
+                limits=sum(
+                    1
+                    for value in (target_data.get("module_rate_limits") or {}).values()
+                    if isinstance(value, dict)
+                    and (
+                        int(value.get("limit", 0)) > 0
+                        or any(
+                            isinstance(value.get(scope), dict) and int(value[scope].get("limit", 0)) > 0
+                            for scope in ("member", "group")
+                        )
+                    )
+                ),
+                cooldowns=sum(
+                    1
+                    for value in (target_data.get("module_cooldowns") or {}).values()
+                    if isinstance(value, dict) and any(int(value.get(scope, 0) or 0) > 0 for scope in ("member", "group"))
+                ),
+                blocks=len(target_data.get("module_blocks") or {}),
+            ),
+            action=locale.t("core.message.setup.list.action.modify"),
+            command="module",
         ),
         _toggle_row(
             locale,
