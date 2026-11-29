@@ -32,30 +32,8 @@ EXPR_TRANSLATION = str.maketrans(
     }
 )
 
-RESULT_TRANSLATION = str.maketrans({
-    "*": "×",
-    "/": "÷",
-})
-
-
 def normalize_expr(expr):
     return expr.replace("\\", "").translate(EXPR_TRANSLATION)
-
-
-def format_expr(expr):
-    expr = normalize_expr(expr)
-    result = []
-    depth = 0
-    for char in expr:
-        if char == "(":
-            depth += 1
-            result.append("[" if depth > 1 else "(")
-        elif char == ")":
-            result.append("]" if depth > 1 else ")")
-            depth -= 1
-        else:
-            result.append(char.translate(RESULT_TRANSLATION))
-    return "".join(result)
 
 
 def calc(expr):
@@ -223,7 +201,7 @@ async def _(msg: Bot.MessageSession):
                     await answer.send_message(
                         I18NContext(
                             "twenty_four.message.incorrect.have_solution",
-                            solution=format_expr(solution[0]),
+                            solution=solution[0],
                         )
                     )
                     continue
@@ -254,10 +232,10 @@ async def _(msg: Bot.MessageSession):
             if not await cost_petal(msg, 1, send_prompt=False):
                 await answer.send_message(I18NContext("petal.message.cost.not_enough"))
                 return await answer.finish(
-                    I18NContext("twenty_four.message.incorrect.result", expr=format_expr(expr), result=result)
+                    I18NContext("twenty_four.message.incorrect.result", expr=expr, result=result)
                 )
             await answer.finish(
-                I18NContext("twenty_four.message.incorrect.result", expr=format_expr(expr), result=result)
+                I18NContext("twenty_four.message.incorrect.result", expr=expr, result=result)
             )
 
 
