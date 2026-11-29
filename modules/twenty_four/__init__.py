@@ -220,7 +220,12 @@ async def _(msg: Bot.MessageSession):
 
             if expr.lower() in no_solution_lst:
                 if solution:
-                    await answer.send_message(I18NContext("twenty_four.message.incorrect.have_solution", solution=solution[0]))
+                    await answer.send_message(
+                        I18NContext(
+                            "twenty_four.message.incorrect.have_solution",
+                            solution=format_expr(solution[0]),
+                        )
+                    )
                     continue
 
                 play_state.disable()
@@ -280,9 +285,7 @@ async def _(msg: Bot.MessageSession, num1: int, num2: int, num3: int, num4: int)
     if solutions:
         msg_chain = [I18NContext("twenty_four.message.solve.prompt", numbers=numbers)]
         for solution in solutions:
-            if msg.session_info.support_markdown:
-                solution = solution.replace("*", "\\*")
-            msg_chain.append(Plain(solution))
+            msg_chain.append(Plain(format_expr(solution)))
     else:
         msg_chain = [I18NContext("twenty_four.message.solve.no_solution", numbers=numbers)]
 
