@@ -48,11 +48,57 @@ async def _test_no_solution_returns_none():
         return False
 
 
+async def _test_rejects_unary_negative():
+    return not check_valid("-1+2+3+4") and not check_valid("(-1)+2+3+4")
+
+
+async def _test_expression_symbols():
+    expressions = [
+        "1＋2×[3＋4]",
+        "1＋2×【3＋4】",
+        "1＋2×（3＋4）",
+        "1+2*[3+4]",
+        "1−2＋3×4",
+        "8÷2＋3×4",
+    ]
+    return all(check_valid(expr) for expr in expressions) and calc("1＋2×[3＋4]") == 15
+
+
+async def _test_solver_keeps_python_operators():
+    solutions = find_solution(TRICKY_NUMBERS)
+    return bool(solutions) and all(
+        set(expr) <= set("0123456789+-*/()") and ("*" in expr or "/" in expr)
+        for expr in solutions
+    )
+
+
 @func_case
 async def test_twenty_four_solver(tester: Tester):
     """twenty_four 求解器：入参类型、解的正确性与无解判定测试"""
     await tester.test(_test_accepts_tuple, "元组入参测试")
     await tester.test(_test_solves_with_division, "含除法组合求解测试")
     await tester.test(_test_no_solution_returns_none, "无解返回 None 测试")
+    await tester.test(_test_rejects_unary_negative, "24 点禁止负数字面量测试")
+    await tester.test(_test_expression_symbols, "24 点表达式符号转换测试")
+    await tester.test(_test_solver_keeps_python_operators, "24 点解答保留原始四则运算符测试")
 
     return tester
+
+
+def test_twenty_four_game_state_isolated_by_sender():
+    """同一群组内不同成员应拥有独立的 24 点对局状态键。"""
+    from modules.twenty_four import PlayState
+
+    class SessionInfo:
+        channel_key = "group:test"
+        sender_union_id = "sender-union"
+        sender_id = "user-a"
+
+    class Msg:
+        session_info = SessionInfo()
+
+    a = PlayState("twenty_four:user-a", Msg())
+    SessionInfo.sender_id = "user-b"
+    b = PlayState("twenty_four:user-b", Msg())
+
+    assert a.game != b.game

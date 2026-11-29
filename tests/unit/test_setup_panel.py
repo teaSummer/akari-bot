@@ -111,6 +111,29 @@ def _test_sign_row_follows_petal_config() -> bool:
     return True
 
 
+def _test_module_policy_row_carries_combined_entry() -> bool:
+    msg = _make_msg(
+        target_data={
+            "cooldown_time": 5,
+            "module_rate_limits": {"twenty_four": {"member": {"limit": 3, "window": 60}}},
+            "module_blocks": {"image": {"group": True}},
+        }
+    )
+    rows = build_target_rows(msg)
+    cooldown = _row_by_label(rows, "命令冷却")
+    module = _row_by_label(rows, "模块设置")
+    if not cooldown or cooldown.command != "module cooldown 5":
+        Logger.error(f"Cooldown should route through the combined module command, got {cooldown}")
+        return False
+    if not module or module.command != "module" or module.value != "1 个模块限流，1 个模块禁用":
+        Logger.error(f"Module settings should combine both policy counts, got {module}")
+        return False
+    if any(_row_by_label(rows, label) for label in ("模块限流", "模块禁用")):
+        Logger.error("Separate module-limit/module-block rows should no longer be present")
+        return False
+    return True
+
+
 def _test_commands_carry_current_value() -> bool:
     msg = _make_msg(target_data={"cooldown_time": 5, "command_prefix": ["!"]})
     rows = build_target_rows(msg)
@@ -352,6 +375,7 @@ async def test_setup_panel(tester: Tester):
     await tester.test(_test_invalid_prompt_row, "模块不存在提示项测试")
     await tester.test(_test_emote_row_follows_setting, "表情资源设置行测试")
     await tester.test(_test_commands_carry_current_value, "命令预填当前值测试")
+    await tester.test(_test_module_policy_row_carries_combined_entry, "模块策略合并入口测试")
     await tester.test(_test_rows_carry_no_prefix, "设置行不含前缀测试")
     await tester.test(_test_every_row_gets_an_inline_entry, "每行均有入口测试")
     await tester.test(_test_one_line_per_setting_on_qqbot, "QQ 上每项独占一行测试")
