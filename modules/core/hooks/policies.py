@@ -74,8 +74,12 @@ async def _check_target_cooldown(msg, ctx: "Bot.ParserHookContext", module_name:
         return None
 
     target_data = msg.session_info.target_union_info.target_data
+    if not isinstance(target_data, dict):
+        return None
     module_name = module_name or ""
-    cooldowns = target_data.get("module_cooldowns") or {}
+    cooldowns = target_data.get("module_cooldowns")
+    if not isinstance(cooldowns, dict):
+        cooldowns = {}
     module_config = cooldowns.get(module_name) if module_name else None
     default_config = cooldowns.get("all")
     # 模块专属配置优先于全模块默认；同一层级成员配置优先于全群配置。
@@ -85,15 +89,23 @@ async def _check_target_cooldown(msg, ctx: "Bot.ParserHookContext", module_name:
     for name, config in ((module_name, module_config), ("all", default_config)):
         if not isinstance(config, dict):
             continue
-        if int(config.get("member", 0) or 0) > 0:
-            seconds, scope, selected_name = int(config["member"]), "member", name
+        try:
+            member_seconds = max(0, int(config.get("member", 0) or 0))
+            group_seconds = max(0, int(config.get("group", 0) or 0))
+        except (TypeError, ValueError):
+            continue
+        if member_seconds > 0:
+            seconds, scope, selected_name = member_seconds, "member", name
             break
-        if int(config.get("group", 0) or 0) > 0:
-            seconds, scope, selected_name = int(config["group"]), "group", name
+        if group_seconds > 0:
+            seconds, scope, selected_name = group_seconds, "group", name
             break
     if not seconds:
         # 兼容旧版 target-wide 冷却设置，仍按成员分别计时。
-        seconds = int(target_data.get("cooldown_time", 0) or 0)
+        try:
+            seconds = max(0, int(target_data.get("cooldown_time", 0) or 0))
+        except (TypeError, ValueError):
+            seconds = 0
         selected_name = "all"
     if seconds <= 0:
         return None
@@ -124,7 +136,7 @@ async def _check_target_cooldown(msg, ctx: "Bot.ParserHookContext", module_name:
     return None
 
 
-@policies.hook(point=HookPoint.COMMAND_PREPARE, priority=5, name="cooldown", server_scope=True, timeout=0)
+@policies.hook(point=HookPoint.COMMAND_BEFORE_EXECUTE, priority=30, name="cooldown", server_scope=True, timeout=0)
 async def _command_cooldown(ctx: "Bot.ParserHookContext"):
     return await _check_target_cooldown(ctx.msg, ctx, ctx.module_name or ctx.command_first_word)
 
@@ -293,7 +305,7 @@ async def _module_rate_limit(ctx: "Bot.ParserHookContext"):
     return None
 
 
-@policies.hook(point=HookPoint.COMMAND_BEFORE_EXECUTE, priority=100, name="locked_prompt", server_scope=True)
+@policies.hook(point=HookPoint.COMMAND_BEFORE_EXECUTE, priority=20, name="locked_prompt", server_scope=True)
 async def _locked_prompt(ctx: "Bot.ParserHookContext"):
     if ctx.data.get("locked"):
         await ctx.msg.send_message(I18NContext("parser.command.running.prompt"))
