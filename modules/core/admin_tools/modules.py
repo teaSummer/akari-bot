@@ -307,7 +307,8 @@ async def _(msg: Bot.MessageSession):
 
 @m.command("stop [global] {{I18N:core.help.module.stop}}", required_admin=True)
 async def _(msg: Bot.MessageSession):
-    if msg.parsed_msg.get("global", False):
+    parsed_msg = msg.parsed_msg or {}
+    if parsed_msg.get("global", False):
         if not msg.check_super_user():
             await msg.finish(I18NContext("parser.superuser.permission.denied"))
         count = PlayState.disable_all()
@@ -343,20 +344,22 @@ async def _(msg: Bot.MessageSession):
     required_admin=True,
 )
 async def _(msg: Bot.MessageSession, img: bool = False, legacy: bool = False):
-    if msg.parsed_msg.get("list", False):
+    parsed_msg = msg.parsed_msg or {}
+    if parsed_msg.get("list", False):
         force_image = img
         await modules_list_help(msg, legacy, force_image)
     await config_modules(msg)
 
 
 async def config_modules(msg: Bot.MessageSession):
+    parsed_msg = msg.parsed_msg or {}
     is_superuser = msg.check_super_user()
     alias = ModulesManager.modules_aliases
     modules_ = ModulesManager.return_modules_list(
         target_from=msg.session_info.target_from, client_name=msg.session_info.client_name
     )
     enabled_modules_list = deepcopy(msg.session_info.enabled_modules or [])
-    wait_config = [msg.parsed_msg.get("<module>")] + msg.parsed_msg.get("...", [])
+    wait_config = [parsed_msg.get("<module>")] + parsed_msg.get("...", [])
     wait_config_list = []
     for module_ in wait_config:
         if module_ not in wait_config_list:
@@ -369,7 +372,7 @@ async def config_modules(msg: Bot.MessageSession):
     msglist = []
     recommend_modules_list = []
     recommend_modules_help_doc_list = []
-    if msg.parsed_msg.get("enable", False):
+    if parsed_msg.get("enable", False):
         bot_state = None
         bot_state_checked = False
 
@@ -390,7 +393,7 @@ async def config_modules(msg: Bot.MessageSession):
             return module_.unsupported_bot_permissions(bot_state)
 
         enable_list = []
-        if msg.parsed_msg.get("all", False):
+        if parsed_msg.get("all", False):
             for function in modules_:
                 if function[0] == "_":
                     continue
@@ -464,9 +467,9 @@ async def config_modules(msg: Bot.MessageSession):
                         recommend_modules_help_doc_list.append(Plain(hdoc))
                 except InvalidHelpDocTypeError:
                     pass
-    elif msg.parsed_msg.get("disable", False):
+    elif parsed_msg.get("disable", False):
         disable_list = []
-        if msg.parsed_msg.get("all", False):
+        if parsed_msg.get("all", False):
             for function in modules_:
                 if function[0] == "_":
                     continue
@@ -495,7 +498,7 @@ async def config_modules(msg: Bot.MessageSession):
                     msglist.append(I18NContext("core.message.module.disable.already", module=x))
                 else:
                     msglist.append(I18NContext("core.message.module.disable.success", module=x))
-    elif msg.parsed_msg.get("reload", False):
+    elif parsed_msg.get("reload", False):
 
         async def module_reload(module, extra_modules):
             status, reload_count = await ModulesManager.reload_module(module)
@@ -530,7 +533,7 @@ async def config_modules(msg: Bot.MessageSession):
                     ):
                         await msg.finish()
                 msglist.append(await module_reload(module_, extra_reload_modules))
-    elif msg.parsed_msg.get("load", False):
+    elif parsed_msg.get("load", False):
         for module_ in wait_config_list:
             if module_ not in await ModuleStatus.get_unloaded_modules():
                 msglist.append(I18NContext("core.message.module.load.not_found"))
@@ -540,7 +543,7 @@ async def config_modules(msg: Bot.MessageSession):
             else:
                 msglist.append(I18NContext("core.message.module.load.failed"))
 
-    elif msg.parsed_msg.get("unload", False):
+    elif parsed_msg.get("unload", False):
         for module_ in wait_config_list:
             if module_ not in await ModuleStatus.get_loaded_modules():
                 msglist.append(I18NContext("core.message.module.unload.not_found"))

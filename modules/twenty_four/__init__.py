@@ -199,7 +199,7 @@ async def _(msg: Bot.MessageSession):
             if expr.lower() in no_solution_lst:
                 if solution:
                     play_state.disable()
-                    await answer.finish(
+                    return await answer.finish(
                         I18NContext(
                             "twenty_four.message.incorrect.have_solution",
                             solution=solution[0],
