@@ -198,13 +198,13 @@ async def _(msg: Bot.MessageSession):
 
             if expr.lower() in no_solution_lst:
                 if solution:
-                    await answer.send_message(
+                    play_state.disable()
+                    await answer.finish(
                         I18NContext(
                             "twenty_four.message.incorrect.have_solution",
                             solution=solution[0],
                         )
                     )
-                    continue
 
                 play_state.disable()
                 send = [I18NContext("twenty_four.message.correct")]

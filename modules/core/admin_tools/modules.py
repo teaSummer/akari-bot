@@ -69,7 +69,8 @@ m = module(
     required_admin=True,
 )
 async def _(msg: Bot.MessageSession):
-    action = next((name for name in ("limit", "cooldown", "block") if msg.parsed_msg.get(name, False)), "")
+    parsed_msg = msg.parsed_msg or {}
+    action = next((name for name in ("limit", "cooldown", "block") if parsed_msg.get(name, False)), "")
     if not action:
         target_data = msg.session_info.target_union_info.target_data or {}
         configured = target_data.get("module_rate_limits") or {}
@@ -173,8 +174,8 @@ async def _(msg: Bot.MessageSession):
         target_from=msg.session_info.target_from,
         client_name=msg.session_info.client_name,
     )
-    module_arg = msg.parsed_msg.get("<module>")
-    reset = bool(msg.parsed_msg.get("reset", False))
+    module_arg = parsed_msg.get("<module>")
+    reset = bool(parsed_msg.get("reset", False))
     if action == "cooldown" and module_arg:
         module_name = str(module_arg).split()[0]
         if module_name == "all":
@@ -184,11 +185,11 @@ async def _(msg: Bot.MessageSession):
             canonical = next((name for name in resolved if name in modules), None)
             if canonical is None:
                 await msg.finish(I18NContext("core.message.module.enable.not_found", module=module_name))
-        scope = str(msg.parsed_msg.get("<scope>") or "").strip().lower()
+        scope = str(parsed_msg.get("<scope>") or "").strip().lower()
         if scope not in {"member", "group"}:
             await msg.finish(I18NContext("core.message.setup.module-limit.invalid"))
         try:
-            second = 0 if reset else int(msg.parsed_msg.get("<second>"))
+            second = 0 if reset else int(parsed_msg.get("<second>"))
         except (TypeError, ValueError):
             await msg.finish(I18NContext("core.message.setup.cooldown.invalid"))
         if not 0 <= second <= 86_400:
@@ -219,9 +220,9 @@ async def _(msg: Bot.MessageSession):
                     await msg.finish(I18NContext("core.message.setup.module-limit.invalid"))
             await msg.finish(I18NContext("core.message.setup.module-limit.reset.success", module=canonical))
         try:
-            limit = int(msg.parsed_msg.get("<limit>"))
-            window = int(msg.parsed_msg.get("<window>"))
-            scope = str(msg.parsed_msg.get("<scope>") or "").strip().lower()
+            limit = int(parsed_msg.get("<limit>"))
+            window = int(parsed_msg.get("<window>"))
+            scope = str(parsed_msg.get("<scope>") or "").strip().lower()
         except (TypeError, ValueError):
             await msg.finish(I18NContext("core.message.setup.module-limit.invalid"))
         if not 0 <= limit <= 1_000_000 or not 1 <= window <= 86_400 or scope not in {"member", "group"}:
@@ -239,7 +240,7 @@ async def _(msg: Bot.MessageSession):
         )
 
     if action == "block":
-        member = str(msg.parsed_msg.get("<member>") or "").strip() or None
+        member = str(parsed_msg.get("<member>") or "").strip() or None
         member_union_id = None
         target_member = None
         if member:
@@ -304,7 +305,7 @@ async def _(msg: Bot.MessageSession):
 
 
 
-@m.command("stop [global] {{I18N:game.help.stop}}", required_admin=True)
+@m.command("stop [global] {{I18N:core.help.module.stop}}", required_admin=True)
 async def _(msg: Bot.MessageSession):
     if msg.parsed_msg.get("global", False):
         if not msg.check_super_user():
