@@ -285,7 +285,9 @@ async def _(msg: Bot.MessageSession, num1: int, num2: int, num3: int, num4: int)
     if solutions:
         msg_chain = [I18NContext("twenty_four.message.solve.prompt", numbers=numbers)]
         for solution in solutions:
-            msg_chain.append(Plain(format_expr(solution)))
+            if msg.session_info.support_markdown:
+                solution = solution.replace("*", "\\*")
+            msg_chain.append(Plain(solution))
     else:
         msg_chain = [I18NContext("twenty_four.message.solve.no_solution", numbers=numbers)]
 
