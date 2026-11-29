@@ -451,8 +451,15 @@ async def _(msg: Bot.MessageSession, module: str, img: bool = False, legacy: boo
 
             if not module_._db_load:
                 await msg.finish(I18NContext("parser.module.unloaded", module=help_name))
-            # 会话缺少推送能力时订阅扩展模块无法启用，展示其帮助会误导用户
-            if module_.unsupported_reason(msg.session_info) == "rss":
+            # RSS 模块即使当前平台不支持主动推送，也可能注册无需启用模块即可执行的管理命令。
+            # 例如 mcv-rss 的 dev 命令用于配置推送偏好，应允许用户查看其帮助。
+            unsupported_reason = module_.unsupported_reason(msg.session_info)
+            has_standalone_commands = any(
+                meta.available_without_enable
+                and msg.session_info.target_from in meta.available_for or "*" in meta.available_for
+                for meta in module_.command_list.set
+            )
+            if unsupported_reason == "rss" and not has_standalone_commands:
                 await msg.finish(I18NContext("core.message.help.not_found"))
             # 仅在模块确实含有管理员条目时才查询平台权限，普通模块的帮助不额外付出一次接口调用
             is_admin = is_superuser or (module_has_admin_entries(module_) and await check_context_admin(msg))
