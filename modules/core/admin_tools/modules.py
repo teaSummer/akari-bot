@@ -248,9 +248,15 @@ async def _(msg: Bot.MessageSession):
         if canonical != "all" and (module.base or module.hidden or module.required_superuser):
             await msg.finish(I18NContext("core.message.setup.module-block.invalid"))
         if member and msg.check_super_user():
-            sender_info = msg.session_info.sender_union_info
-            global_blocks = list((sender_info.sender_data or {}).get("global_module_blocks") or [])
-            is_global_blocked = canonical in global_blocks
+            target_sender_data = target_member.sender_data
+            if not isinstance(target_sender_data, dict):
+                target_sender_data = {}
+            stored_global_blocks = target_sender_data.get("global_module_blocks")
+            global_blocks = (
+                [name for name in stored_global_blocks if isinstance(name, str)]
+                if isinstance(stored_global_blocks, list)
+                else []
+            )
             await msg.send_message(
                 I18NContext(
                     "core.message.setup.module-block.global.confirm",
