@@ -1,17 +1,123 @@
+import re
+
 from core.alive import Alive
 from core.builtins.bot import Bot
-from core.builtins.message.internal import ActionText, I18NContext
+from core.builtins.message.chain import MessageChain
+from core.builtins.message.internal import ActionText, I18NContext, Plain
+from core.builtins.parser.hooks import HookPoint, Stop
+from core.builtins.parser.message import _dispatch_stage, _execute_module_command
 from core.component import module
 from core.config.core import CoreConfig
 from core.database.models import SenderUnionInfo
-from core.utils.petal import sign_get_petal, cost_petal
+from core.loader import ModulesManager
 from core.utils.bud import claim_bud, create_bud, find_bud, release_buds
-
+from core.utils.petal import cost_petal, sign_get_petal
 
 petal_ = module(
     "petal", alias={"petals": "petal", "sign": "petal sign"}, base=True, doc=True, load=CoreConfig.enable_petal
 )
 
+
+class _InlineCommandSession(Bot.MessageSession):
+    """执行签到消息中的内嵌命令，并把命令结果留在内存中。"""
+
+    def __init__(self, session_info):
+        super().__init__(session_info=session_info)
+        self.inline_messages = []
+
+    async def send_message(self, message_chain, *args, **kwargs):
+        self.inline_messages.append(message_chain)
+        self.sent.append(message_chain)
+        return None
+
+
+async def _execute_inline_command(msg: Bot.MessageSession, command: str) -> str | None:
+    """通过标准命令执行链执行签到消息中的内嵌命令。"""
+    command = command.strip()
+    prefixes = [prefix for prefix in msg.session_info.prefixes if prefix]
+    prefix = next((prefix for prefix in prefixes if command.startswith(prefix)), None)
+    if not prefix:
+        return None
+
+    command = command[len(prefix) :].strip()
+    first_word = command.split(maxsplit=1)[0] if command else ""
+    if not first_word:
+        return None
+
+    modules = ModulesManager.return_modules_list(
+        target_from=msg.session_info.target_from,
+        client_name=msg.session_info.client_name,
+    )
+    resolved = ModulesManager.get_module_and_alias_first_words(first_word)
+    module_name = next((name for name in resolved if name in modules), None)
+    if module_name is None or module_name == "petal":
+        return None
+
+    inline_msg = _InlineCommandSession(msg.session_info)
+    inline_msg.trigger_msg = command
+    module = modules[module_name]
+
+    prepare_result = await _dispatch_stage(
+        HookPoint.COMMAND_PREPARE,
+        inline_msg,
+        module_name=module_name,
+        command_first_word=module_name,
+        data={"module": module},
+    )
+    if isinstance(prepare_result, Stop):
+        return None
+
+    before_parse_result = await _dispatch_stage(
+        HookPoint.COMMAND_BEFORE_PARSE,
+        inline_msg,
+        module_name=module_name,
+        command_first_word=module_name,
+        data={"base": module.base},
+    )
+    if isinstance(before_parse_result, Stop):
+        return None
+
+    await _execute_module_command(inline_msg, module, module_name)
+
+    rendered = []
+    for chain in inline_msg.inline_messages:
+        try:
+            sendable = MessageChain.assign(chain).as_sendable(
+                msg.session_info, parse_message=False, enable_markdown=msg.session_info.support_markdown
+            )
+            text = sendable.to_str()
+        except Exception:
+            continue
+        if text:
+            rendered.append(text)
+    return "\n".join(rendered)
+
+
+async def _render_custom_sign_message(msg: Bot.MessageSession, message: str) -> str:
+    """展开签到消息中的内嵌命令；单个反引号执行命令，双反引号转义。"""
+    prefixes = [prefix for prefix in msg.session_info.prefixes if prefix]
+    if not prefixes:
+        return message
+
+    tick = chr(96)
+    pattern = re.compile(tick + tick + "|" + tick + "([^" + tick + "]+)" + tick)
+    result = []
+    cursor = 0
+    for match in pattern.finditer(message):
+        result.append(message[cursor : match.start()])
+        original = match.group(0)
+        if original == tick + tick:
+            result.append(tick)
+        else:
+            command = match.group(1).strip()
+            if not any(command.startswith(prefix) for prefix in prefixes):
+                result.append(original)
+            else:
+                rendered = await _execute_inline_command(msg, command)
+                result.append(original if rendered is None else rendered)
+        cursor = match.end()
+    result.append(message[cursor:])
+    return "".join(result)
 
 @petal_.command("{{I18N:core.help.petal}}")
 async def _(msg: Bot.MessageSession):
@@ -23,12 +129,13 @@ async def _(msg: Bot.MessageSession):
     if msg.session_info.target_union_info.target_data.get("petal_sign", True):
         amount = await sign_get_petal(msg)
         if amount:
-            await msg.finish(
-                [
-                    I18NContext("core.message.petal.sign.success"),
-                    I18NContext("petal.message.gained.success", amount=amount),
-                ]
-            )
+            elements = [I18NContext("core.message.petal.sign.success")]
+            custom_message = msg.session_info.target_union_info.target_data.get("petal_sign_message")
+            if custom_message:
+                custom_message = await _render_custom_sign_message(msg, custom_message)
+                elements.append(Plain(custom_message, allow_parse=False))
+            elements.append(I18NContext("petal.message.gained.success", amount=amount))
+            await msg.finish(elements)
         else:
             await msg.finish(I18NContext("core.message.petal.sign.already"))
     else:
