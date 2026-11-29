@@ -305,7 +305,7 @@ async def _module_rate_limit(ctx: "Bot.ParserHookContext"):
     return None
 
 
-@policies.hook(point=HookPoint.COMMAND_BEFORE_EXECUTE, priority=100, name="locked_prompt", server_scope=True)
+@policies.hook(point=HookPoint.COMMAND_BEFORE_EXECUTE, priority=30, name="locked_prompt", server_scope=True)
 async def _locked_prompt(ctx: "Bot.ParserHookContext"):
     if ctx.data.get("locked"):
         await ctx.msg.send_message(I18NContext("parser.command.running.prompt"))
