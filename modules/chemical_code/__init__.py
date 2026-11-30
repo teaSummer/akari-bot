@@ -215,17 +215,17 @@ ccode = module(
 )
 
 
-@ccode.command("{{I18N:chemical_code.help}}")
+@ccode.command("{{I18N:chemical_code.help}}", parallel=True)
 async def _(msg: Bot.MessageSession):
     await chemical_code(msg)
 
 
-@ccode.command("captcha {{I18N:chemical_code.help.captcha}}")
+@ccode.command("captcha {{I18N:chemical_code.help.captcha}}", parallel=True)
 async def _(msg: Bot.MessageSession):
     await chemical_code(msg, captcha_mode=True)
 
 
-@ccode.command("stop {{I18N:game.help.stop}}")
+@ccode.command("stop {{I18N:game.help.stop}}", parallel=True)
 async def _(msg: Bot.MessageSession):
     play_state = PlayState("chemical_code", msg)
     if play_state.check():
@@ -238,7 +238,7 @@ async def _(msg: Bot.MessageSession):
         await msg.finish(I18NContext("game.message.stop.none"))
 
 
-@ccode.command("<pcid> {{I18N:chemical_code.help.pcid}}")
+@ccode.command("<pcid> {{I18N:chemical_code.help.pcid}}", parallel=True)
 async def _(msg: Bot.MessageSession, pcid: int):
     if int(pcid) < 0:
         await msg.finish(I18NContext("chemical_code.message.pcid.invalid"))

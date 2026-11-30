@@ -1,6 +1,6 @@
 from core.builtins.bot import Bot
 from core.builtins.message.internal import I18NContext
-from .gdk import complete_gdk_device_code, login_gdk_device_code
+from .gdk import complete_gdk_device_code, login_gdk_device_code, logout_gdk
 from core.component import module
 from .mcv import mcjv, mcbv
 
@@ -20,7 +20,7 @@ async def _(msg: Bot.MessageSession):
     await msg.finish(await mcjv(msg))
 
 
-@m.command("gdk login {{I18N:mcv.help.gdk-login}}", required_superuser=True)
+@m.command("gdk login {{I18N:mcv.help.gdk-login}}", required_superuser=True, parallel=True)
 async def _(msg: Bot.MessageSession):
     if not msg.session_info.is_private:
         await msg.finish(I18NContext("mcv.message.gdk-login.private-only"))
@@ -35,6 +35,14 @@ async def _(msg: Bot.MessageSession):
     if await complete_gdk_device_code(device_code, expires_in):
         await msg.finish(I18NContext("mcv.message.gdk-login.success"))
     await msg.finish(I18NContext("mcv.message.gdk-login.failed"))
+
+
+@m.command("gdk logout {{I18N:mcv.help.gdk-logout}}", required_superuser=True, parallel=True)
+async def _(msg: Bot.MessageSession):
+    if not msg.session_info.is_private:
+        await msg.finish(I18NContext("mcv.message.gdk-login.private-only"))
+    logout_gdk()
+    await msg.finish(I18NContext("mcv.message.gdk-logout.success"))
 
 
 @m.command("mcbv {{I18N:mcv.help.mcbv}}")

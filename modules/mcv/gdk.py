@@ -76,6 +76,11 @@ async def login_gdk_device_code() -> tuple[str, str, int, str] | None:
         return None
 
 
+def logout_gdk() -> None:
+    ConfigManager.edit_write("gdk_refresh_token", "", str, True, "module_mcv")
+    _clear_gdk_xsts_cache()
+
+
 async def complete_gdk_device_code(device_code: str, expires_in: int, interval: int = 5) -> bool:
     deadline = time.monotonic() + expires_in
     while time.monotonic() < deadline:
