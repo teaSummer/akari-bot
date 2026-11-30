@@ -49,3 +49,22 @@ async def test_chemical_code_stop(tester: Tester):
     """chemical_code stop 测试 - 停止未开始的游戏"""
     await tester.integrate("~chemical_code stop", Contains("游戏"), "chemical_code stop 应提示游戏状态")
     return tester
+
+
+def test_wordle_play_state_isolated_by_sender():
+    """同一群组内不同成员应拥有独立的 Wordle 对局状态键。"""
+    from modules.wordle import PlayState
+
+    class SessionInfo:
+        channel_key = "group:test"
+        sender_union_id = "sender-union"
+        sender_id = "user-a"
+
+    class Msg:
+        session_info = SessionInfo()
+
+    a = PlayState("wordle:user-a", Msg())
+    SessionInfo.sender_id = "user-b"
+    b = PlayState("wordle:user-b", Msg())
+
+    assert a.game != b.game
