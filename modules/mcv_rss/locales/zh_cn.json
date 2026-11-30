@@ -12,5 +12,6 @@
     "mcv_rss.message.settings.invalid-platform": "平台只能是 google、official 或 gdk。",
     "mcv_rss.message.settings.invalid-action": "操作只能是 on、off 或 status。",
     "mcv_rss.message.settings.status": "Minecraft ${edition} ${channel}更新推送当前${enabled}。",
-    "mcv_rss.message.settings.updated": "已将 Minecraft ${edition} ${channel}更新推送设置为${enabled}。"
+    "mcv_rss.message.settings.updated": "已将 Minecraft ${edition} ${channel}更新推送设置为${enabled}。",
+    "mcv_rss.message.unsupported": "该环境下不支持此命令"
 }

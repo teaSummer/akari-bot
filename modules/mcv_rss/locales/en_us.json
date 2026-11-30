@@ -12,5 +12,6 @@
     "mcv_rss.message.settings.invalid-platform": "Platform must be google, official, or gdk.",
     "mcv_rss.message.settings.invalid-action": "Action must be on, off, or status.",
     "mcv_rss.message.settings.status": "Minecraft ${edition} ${channel} update push is currently ${enabled}.",
-    "mcv_rss.message.settings.updated": "Minecraft ${edition} ${channel} update push has been set to ${enabled}."
+    "mcv_rss.message.settings.updated": "Minecraft ${edition} ${channel} update push has been set to ${enabled}.",
+    "mcv_rss.message.unsupported": "This command is not supported in this environment."
 }
