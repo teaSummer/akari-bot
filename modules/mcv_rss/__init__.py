@@ -223,7 +223,7 @@ async def _(msg: Bot.MessageSession):
                     enabled="开启" if enabled else "关闭",
                 )
             )
-    if mcv_rss.unsupported_reason(msg.session_info):
+    if not msg.session_info.support_rss:
         status.append(I18NContext("mcv_rss.message.unsupported"))
     await msg.finish(MessageChain.assign(status))
 
