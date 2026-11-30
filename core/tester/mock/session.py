@@ -1,7 +1,5 @@
 import asyncio
 import os
-import select
-import sys
 
 from core.builtins.message.chain import get_message_chain, MessageChain
 from core.builtins.message.elements import ButtonFrameElement, PlainElement, ImageElement, MentionElement, BaseElement
@@ -228,48 +226,6 @@ class MockMessageSession(MessageSession):
     async def end_typing(self):
         pass
 
-    async def _read_input(self, prompt):
-        """以可取消的方式读取交互输入，避免阻塞测试事件循环或遗留输入线程。"""
-        print(prompt, end="", flush=True)
-        chars = []
-
-        if os.name == "nt":
-            import msvcrt
-
-            while True:
-                if not msvcrt.kbhit():
-                    await asyncio.sleep(0.05)
-                    continue
-                char = msvcrt.getwch()
-                if char in ("\r", "\n"):
-                    print()
-                    return "".join(chars)
-                if char == "\x03":
-                    raise KeyboardInterrupt
-                if char in ("\b", "\x7f"):
-                    if chars:
-                        chars.pop()
-                        print("\b \b", end="", flush=True)
-                    continue
-                if char in ("\x00", "\xe0"):
-                    if msvcrt.kbhit():
-                        msvcrt.getwch()
-                    continue
-                chars.append(char)
-                print(char, end="", flush=True)
-
-        while True:
-            readable, _, _ = select.select([sys.stdin], [], [], 0)
-            if not readable:
-                await asyncio.sleep(0.05)
-                continue
-            char = sys.stdin.read(1)
-            if char == "":
-                raise EOFError
-            if char in ("\r", "\n"):
-                return "".join(chars)
-            chars.append(char)
-
     async def wait_confirm(
         self,
         message_chain=None,
@@ -316,7 +272,7 @@ class MockMessageSession(MessageSession):
                 return False
 
             if not self.is_ci:
-                result = await self._read_input(f"{confirm_prompt}\nConfirm: ")
+                result = input(f"{confirm_prompt}\nConfirm: ")
                 if delete:
                     await self.delete()
                 if strict_mode:
@@ -360,9 +316,9 @@ class MockMessageSession(MessageSession):
 
             if not self.is_ci:
                 if confirm_prompt:
-                    result = await self._read_input(f"{confirm_prompt}\nSend: ")
+                    result = input(f"{confirm_prompt}\nSend: ")
                 else:
-                    result = await self._read_input("Send: ")
+                    result = input("Send: ")
                 if delete:
                     await self.delete()
                 new_msg = MockMessageSession(parent_session=self)
@@ -402,9 +358,9 @@ class MockMessageSession(MessageSession):
 
             if not self.is_ci:
                 if confirm_prompt:
-                    result = await self._read_input(f"{confirm_prompt}\nSend: ")
+                    result = input(f"{confirm_prompt}\nSend: ")
                 else:
-                    result = await self._read_input("Send: ")
+                    result = input("Send: ")
                 if delete:
                     await self.delete()
                 new_msg = MockMessageSession(parent_session=self)
@@ -447,9 +403,9 @@ class MockMessageSession(MessageSession):
 
             if not self.is_ci:
                 if confirm_prompt:
-                    result = await self._read_input(f"{confirm_prompt}\nReply: ")
+                    result = input(f"{confirm_prompt}\nReply: ")
                 else:
-                    result = await self._read_input("Reply: ")
+                    result = input("Reply: ")
                 if delete:
                     await self.delete()
                 new_msg = MockMessageSession(parent_session=self)
