@@ -6,7 +6,7 @@ import time
 from tenacity import retry, stop_after_attempt
 
 from core.builtins.bot import Bot
-from core.builtins.message.internal import Image, I18NContext
+from core.builtins.message.internal import Button, ButtonFrame, ButtonRows, Image, I18NContext
 from core.component import module
 from core.utils.game import PlayState, GAME_EXPIRED
 from core.logger import Logger
@@ -255,7 +255,14 @@ async def chemical_code(msg: Bot.MessageSession, id: int | None = None, random_m
 
     play_state = PlayState("chemical_code", msg)
     if play_state.check():
-        await msg.finish(I18NContext("game.message.running"))
+        await msg.finish(
+            [
+                I18NContext("game.message.running"),
+                ButtonFrame(
+                    [ButtonRows.assign([Button(msg.session_info.locale.t("game.help.stop"), "~chemical_code stop")])]
+                ),
+            ]
+        )
     with play_state.running():
         try:
             csr = await search_pubchem(id)
