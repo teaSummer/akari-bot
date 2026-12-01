@@ -1,0 +1,15 @@
+{
+    "oauth.help.status": "查询所有支持的 OAuth 服务提供商及授权状态。",
+    "oauth.help.grant": "授权给指定 OAuth 服务提供商。",
+    "oauth.help.revoke": "撤销指定 OAuth 服务提供商的授权。",
+    "oauth.message.status.granted": "提供商：${provider}\n状态：已授权\n授权时间：${grant_at}",
+    "oauth.message.status.not-granted": "提供商：${provider}\n状态：未授权",
+    "oauth.message.private-only": "出于安全考虑，OAuth 相关命令只能在私聊中使用。",
+    "oauth.message.microsoft.grant.pending": "请打开 ${url} 并输入代码 ${code} 完成 Microsoft 的授权。\n验证码有效期：${expires} 秒。",
+    "oauth.message.microsoft.grant.success": "Microsoft 授权成功。",
+    "oauth.message.microsoft.grant.failed": "Microsoft 授权失败或已过期。",
+    "oauth.message.microsoft.grant.invalidated": "已拒绝向 Microsoft 授权。",
+    "oauth.message.microsoft.revoke.success": "成功撤销 Microsoft 的授权。",
+    "oauth.message.microsoft.private-only": "出于安全考虑，Microsoft 授权只能在私聊中启动。",
+    "oauth.message.provider.unsupported": "不支持的 OAuth 服务提供商：${provider}。"
+}
