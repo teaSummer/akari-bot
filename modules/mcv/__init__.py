@@ -1,5 +1,6 @@
 from core.builtins.bot import Bot
 from core.component import module
+
 from .mcv import mcjv, mcbv
 
 m = module(
@@ -7,7 +8,6 @@ m = module(
     developers=["OasisAkari", "Dianliang233"],
     alias={
         "mcbv": "mcv mcbv",
-        "mcev": "mcv mcev",
     },
     doc=True,
 )
