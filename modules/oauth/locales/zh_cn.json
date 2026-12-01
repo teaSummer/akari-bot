@@ -1,0 +1,16 @@
+{
+    "oauth.help.status": "查询所有支持的 OAuth 服务提供商及其登录状态。",
+    "oauth.help.login": "登录指定 OAuth 服务提供商的账号。",
+    "oauth.help.logout": "退出指定 OAuth 服务提供商的账号。",
+    "oauth.status.logged-in": "已登录",
+    "oauth.status.logged-out": "未登录",
+    "oauth.message.status": "OAuth 服务提供商：${provider}\\n登录状态：${status}\\n登录时间：${login_at}\\n账号：${account}",
+    "oauth.message.private-only": "出于安全考虑，OAuth 相关命令只能在私聊中使用。",
+    "oauth.message.microsoft.login-pending": "请打开 ${url} 并输入代码 ${code} 完成 Microsoft 登录。\\n验证码有效期：${expires} 秒。",
+    "oauth.message.microsoft.login-success": "Microsoft 账号登录成功，刷新令牌已安全保存。",
+    "oauth.message.microsoft.login-failed": "Microsoft 登录失败或已过期。",
+    "oauth.message.microsoft.login-invalidated": "Microsoft 登录已因账号退出登录而取消。",
+    "oauth.message.microsoft.logout-success": "Microsoft 账号已退出登录，已清除保存的刷新令牌。",
+    "oauth.message.microsoft.private-only": "出于安全考虑，Microsoft 登录只能在私聊中启动。",
+    "oauth.message.provider-unsupported": "不支持 OAuth 服务提供商：${provider}。"
+}

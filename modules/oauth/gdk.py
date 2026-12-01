@@ -4,14 +4,12 @@ import hashlib
 import json
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 
-from core.builtins.config.manager import ConfigManager
+from .database.models import OAuthCredential
 from core.logger import Logger
 from core.utils.http import get_url, post_url
-
-from .config import MCVSecretConfig
-
 
 GDK_CLIENT_ID = "00000000402b5328"
 GDK_REDIRECT_URI = "https://login.live.com/oauth20_desktop.srf"
@@ -45,7 +43,6 @@ def _decode_refresh_token(value: str | None) -> str:
         return ""
 
     value = value.strip()
-
     if not value:
         return ""
 
@@ -63,6 +60,15 @@ def _decode_refresh_token(value: str | None) -> str:
     return ""
 
 
+async def _get_oauth_record() -> OAuthCredential | None:
+    return await OAuthCredential.get_or_none(provider="microsoft")
+
+
+async def _get_refresh_token() -> str:
+    record = await _get_oauth_record()
+    return record.refresh_token if record and record.refresh_token else ""
+
+
 def _build_xbl_auth_payload(access_token: str) -> dict[str, Any]:
     return {
         "RelyingParty": "http://auth.xboxlive.com",
@@ -72,6 +78,27 @@ def _build_xbl_auth_payload(access_token: str) -> dict[str, Any]:
             "SiteName": "user.auth.xboxlive.com",
             "RpsTicket": f"t={access_token}",
         },
+    }
+
+
+async def _set_gdk_login_metadata(*, login_at: str | None = None, account: str | None = None) -> None:
+    record = await _get_oauth_record()
+    if record is None:
+        record = OAuthCredential(provider="microsoft")
+    if login_at is not None:
+        record.login_at = login_at
+    if account is not None:
+        record.account = account
+    await record.save()
+
+
+async def get_gdk_oauth_status() -> dict[str, str | bool]:
+    refresh_token = await _get_refresh_token()
+    record = await _get_oauth_record()
+    return {
+        "logged_in": bool(refresh_token),
+        "login_at": record.login_at if record else "",
+        "account": record.account if record else "",
     }
 
 
@@ -107,14 +134,7 @@ async def logout_gdk() -> None:
     async with _gdk_auth.lock:
         _gdk_auth.generation += 1
 
-        ConfigManager.edit_write(
-            "gdk_refresh_token",
-            "",
-            str,
-            True,
-            "module_mcv",
-        )
-
+        await OAuthCredential.filter(provider="microsoft").delete()
         _clear_gdk_xsts_cache()
 
 
@@ -131,7 +151,7 @@ async def complete_gdk_device_code(
             data = await post_url(
                 GDK_TOKEN_ENDPOINT,
                 data={
-                    "grant_type": ("urn:ietf:params:oauth:grant-type:device_code"),
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
                     "client_id": GDK_CLIENT_ID,
                     "device_code": device_code,
                 },
@@ -144,10 +164,8 @@ async def complete_gdk_device_code(
             return "failed"
 
         error = data.get("error")
-
         if not error:
             refresh_token = data.get("refresh_token")
-
             if not refresh_token:
                 return "failed"
 
@@ -155,27 +173,22 @@ async def complete_gdk_device_code(
                 if generation != _gdk_auth.generation:
                     return "invalidated"
 
-                ConfigManager.edit_write(
-                    "gdk_refresh_token",
-                    str(refresh_token),
-                    str,
-                    True,
-                    "module_mcv",
+                await OAuthCredential.update_or_create(
+                    provider="microsoft",
+                    defaults={
+                        "refresh_token": str(refresh_token),
+                        "login_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        "account": "",
+                    },
                 )
-
                 _clear_gdk_xsts_cache()
 
             return "success"
 
         if error in {"authorization_pending", "slow_down"}:
-            delay = max(
-                int(data.get("interval", interval)),
-                5,
-            )
-
+            delay = max(int(data.get("interval", interval)), 5)
             if error == "slow_down":
                 interval = delay + 5
-
             await asyncio.sleep(interval)
             continue
 
@@ -187,14 +200,12 @@ async def complete_gdk_device_code(
 
 async def _request_xsts_token() -> dict[str, Any] | None:
     async with _gdk_auth.lock:
-        refresh_token = _decode_refresh_token(MCVSecretConfig.gdk_refresh_token)
-
+        refresh_token = await _get_refresh_token()
         if not refresh_token:
             _clear_gdk_xsts_cache()
             return None
 
         refresh_token_hash = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
-
         if (
             _gdk_auth.xsts
             and _gdk_auth.xsts_refresh_token_hash == refresh_token_hash
@@ -217,24 +228,18 @@ async def _request_xsts_token() -> dict[str, Any] | None:
             )
 
             access_token = token.get("access_token")
-
             if not access_token:
                 _clear_gdk_xsts_cache()
                 return None
 
             new_refresh_token = token.get("refresh_token")
-
             if new_refresh_token:
                 refresh_token = str(new_refresh_token)
                 refresh_token_hash = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
-
-                ConfigManager.edit_write(
-                    "gdk_refresh_token",
-                    refresh_token,
-                    str,
-                    True,
-                    "module_mcv",
-                )
+                record = await _get_oauth_record()
+                if record:
+                    record.refresh_token = refresh_token
+                    await record.save(update_fields=["refresh_token"])
 
             xbl = await post_url(
                 "https://user.auth.xboxlive.com/user/authenticate",
@@ -246,12 +251,15 @@ async def _request_xsts_token() -> dict[str, Any] | None:
                 fmt="json",
                 logging_err_resp=False,
             )
-
             user_token = xbl.get("Token")
-
             if not user_token:
                 _clear_gdk_xsts_cache()
                 return None
+
+            xui = xbl.get("DisplayClaims", {}).get("xui", [{}])[0]
+            account = str(xui.get("gtg") or xui.get("xid") or "")
+            if account:
+                await _set_gdk_login_metadata(account=account)
 
             xsts = await post_url(
                 "https://xsts.auth.xboxlive.com/xsts/authorize",
@@ -275,20 +283,12 @@ async def _request_xsts_token() -> dict[str, Any] | None:
 
             uhs = xsts["DisplayClaims"]["xui"][0]["uhs"]
             xsts_token = xsts["Token"]
-
             _gdk_auth.xsts = {"authorization": f"XBL3.0 x={uhs};{xsts_token}"}
             _gdk_auth.xsts_expires_at = time.time() + 3600
             _gdk_auth.xsts_refresh_token_hash = refresh_token_hash
-
             return _gdk_auth.xsts
 
-        except (
-            KeyError,
-            IndexError,
-            TypeError,
-            AttributeError,
-            ValueError,
-        ):
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError):
             _clear_gdk_xsts_cache()
             return None
         except Exception:
@@ -299,23 +299,19 @@ async def _request_xsts_token() -> dict[str, Any] | None:
 
 def _format_gdk_version(version: str) -> str:
     parts = version.split(".")
-
     if len(parts) != 4:
         return version
 
     if parts[3] == "70":
         third = parts[2]
-
         if len(third) <= 2:
             parts[2] = "0"
             parts[3] = str(int(third))
         else:
             parts[2] = str(int(third[:-2]))
             parts[3] = third[-2:]
-
     elif parts[3] == "0":
         third = parts[2]
-
         if len(third) <= 2:
             parts[2] = "0"
             parts[3] = str(int(third))
@@ -324,62 +320,45 @@ def _format_gdk_version(version: str) -> str:
             parts[3] = str(int(third[-2:]))
 
     parts = [str(int(part)) if part.isdigit() else part for part in parts]
-
     return ".".join(parts)
 
 
 def _parse_gdk_filename(file_name: str) -> str | None:
     file_name = file_name.rsplit("/", 1)[-1]
-
     if not file_name.lower().endswith(".msixvc"):
         return None
 
     parts = [part for part in file_name[:-7].split("_") if part]
-
     if len(parts) < 4:
         return None
-
     return _format_gdk_version(parts[1])
 
 
-def _get_latest_gdk_version(
-    package_files: list[dict[str, Any]],
-) -> str | None:
+def _get_latest_gdk_version(package_files: list[dict[str, Any]]) -> str | None:
     versions = set()
-
     for package in package_files:
         if not isinstance(package, dict):
             continue
-
         version = _parse_gdk_filename(str(package.get("FileName", "") or ""))
-
         if version:
             versions.add(version)
 
     if not versions:
         return None
 
-    return max(
-        versions,
-        key=lambda version: tuple(int(part) for part in version.split(".")),
-    )
+    return max(versions, key=lambda version: tuple(int(part) for part in version.split(".")))
 
 
-async def get_gdk_version(
-    release_type: str = "release",
-) -> str | None:
+async def get_gdk_version(release_type: str = "release") -> str | None:
     content_ids = {
         "release": GDK_RELEASE_CONTENT_ID,
         "preview": GDK_PREVIEW_CONTENT_ID,
     }
-
     content_id = content_ids.get(release_type)
-
     if not content_id:
         return None
 
     auth = await _request_xsts_token()
-
     if not auth:
         return None
 
@@ -390,11 +369,9 @@ async def get_gdk_version(
             fmt="json",
             logging_err_resp=False,
         )
-
         return _get_latest_gdk_version(data.get("PackageFiles", []))
-
     except Exception:
-        if MCVSecretConfig.gdk_refresh_token:
+        if await _get_refresh_token():
             Logger.exception()
 
     return None

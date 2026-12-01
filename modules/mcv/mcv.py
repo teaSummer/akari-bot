@@ -10,7 +10,7 @@ from core.builtins.bot import Bot
 from core.builtins.message.internal import I18NContext
 from core.utils.http import get_url
 
-from .gdk import get_gdk_version
+from modules.oauth.gdk import get_gdk_version
 
 BETA_PREVIEW_SECTION_URL = (
     "https://feedback.minecraft.net/hc/en-us/sections/360001185332-Beta-and-Preview-Information-and-Changelogs"

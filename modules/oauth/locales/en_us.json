@@ -1,0 +1,16 @@
+{
+    "oauth.help.status": "Query all supported OAuth providers and their sign-in status.",
+    "oauth.help.login": "Sign in to an account through the specified OAuth provider.",
+    "oauth.help.logout": "Sign out of the account configured for the specified OAuth provider.",
+    "oauth.status.logged-in": "Signed in",
+    "oauth.status.logged-out": "Not signed in",
+    "oauth.message.status": "OAuth provider: ${provider}\\nSign-in status: ${status}\\nSign-in time: ${login_at}\\nAccount: ${account}",
+    "oauth.message.private-only": "For security, OAuth commands can only be used in private chats.",
+    "oauth.message.microsoft.login-pending": "Open ${url} and enter code ${code} to complete Microsoft sign-in.\\nThe code expires in ${expires} seconds.",
+    "oauth.message.microsoft.login-success": "Microsoft sign-in succeeded. The refresh token has been stored securely.",
+    "oauth.message.microsoft.login-failed": "Microsoft sign-in failed or expired.",
+    "oauth.message.microsoft.login-invalidated": "Microsoft sign-in was cancelled because the account was signed out.",
+    "oauth.message.microsoft.logout-success": "The Microsoft account has been signed out and the stored refresh token has been cleared.",
+    "oauth.message.microsoft.private-only": "For security, Microsoft sign-in can only be started in a private chat.",
+    "oauth.message.provider-unsupported": "Unsupported OAuth provider: ${provider}."
+}

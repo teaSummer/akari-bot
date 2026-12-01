@@ -11,12 +11,5 @@
     "mcv.message.mcv": "当前启动器内最新版本：\n${launcher_ver}",
     "mcv.message.mcv.jira.failed": "获取 Mojira 信息失败。",
     "mcv.message.mcv.launcher": "最新版：${release}\n发布于：${release_time}\n最新快照：${snapshot}\n发布于：${snapshot_time}",
-    "mcv.message.mcv.launcher.failed": "获取 manifest.json 失败。",
-    "mcv.help.gdk-login": "登录并配置 GDK 版本监听所需的 Microsoft 账号。",
-    "mcv.message.gdk-login.pending": "请打开 ${url} 并输入代码 ${code} 完成 Microsoft 登录。\n验证码有效期：${expires} 秒。",
-    "mcv.message.gdk-login.success": "GDK Microsoft 账号登录成功，刷新令牌已安全保存。",
-    "mcv.message.gdk-login.failed": "GDK Microsoft 登录失败或已过期。",
-    "mcv.message.gdk-login.private-only": "出于安全考虑，GDK 登录只能在私聊中启动。",
-    "mcv.help.gdk-logout": "退出当前配置的 GDK Microsoft 账号。",
-    "mcv.message.gdk-logout.success": "GDK Microsoft 账号已退出登录，已清除保存的刷新令牌。"
+    "mcv.message.mcv.launcher.failed": "获取 manifest.json 失败。"
 }

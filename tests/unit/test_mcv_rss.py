@@ -10,7 +10,12 @@ from modules.mcv.gdk import (
     _parse_gdk_filename,
 )
 from modules.mcv.mcv import _parse_official_bedrock_release_title
-from modules.mcv_rss import filter_version_sessions, version_channel_enabled, version_updates_enabled
+from modules.mcv_rss import filter_version_sessions, version_updates_enabled
+from modules.mcv_rss.mcbv import (
+    filter_version_sessions as filter_bedrock_version_sessions,
+    version_channel_enabled as bedrock_version_channel_enabled,
+    version_updates_enabled as bedrock_version_updates_enabled,
+)
 
 
 def _session(target_data=None):
@@ -21,45 +26,76 @@ def _message_session(target_data=None):
     return SimpleNamespace(session_info=_session(target_data))
 
 
-async def _test_defaults_and_overrides():
+async def _test_java_defaults_and_overrides():
     return (
-        version_updates_enabled(_session(), "je", "all")
-        and version_updates_enabled(_session(), "je", "dev")
-        and version_updates_enabled(_session(), "je", "release")
-        and version_updates_enabled(_session(), "be", "all")
-        and version_updates_enabled(_session(), "be", "dev")
-        and version_updates_enabled(_session(), "be", "release")
-        and not version_updates_enabled(_session(), "be", "dev_google")
-        and not version_updates_enabled(_session(), "be", "release_gdk")
-        and version_channel_enabled(_session(), "be", "release", "google")
-        and version_channel_enabled(_session(), "be", "dev", "official")
-        and not version_channel_enabled(_session(), "be", "dev", "google")
-        and not version_channel_enabled(_session({"mcv_rss_be_release": False}), "be", "release", "google")
-        and not version_updates_enabled(_session({"mcv_rss_je_all": False}), "je", "release")
-        and not version_updates_enabled(_session({"mcv_rss_je_dev": False}), "je", "dev")
-        and not version_updates_enabled(_session({"mcv_rss_be_dev": False}), "be", "dev_official")
-        and not version_updates_enabled(_session({"mcv_rss_be_release_google": False}), "be", "release_google")
-        and not version_updates_enabled(_session({"mcv_rss_be_all": False}), "be", "release_official")
-        and version_updates_enabled(_session({"mcv_rss_je_dev": False}), "je", "release")
-        and not version_updates_enabled(_message_session({"mcv_rss_be_all": False}), "be", "dev")
-        and version_updates_enabled(_session({"mcv_rss_be_dev": True}), "be", "dev")
-        and version_updates_enabled(_session({"mcv_rss_je_all": "yes"}), "je", "release")
-        and not version_updates_enabled(_session({"mcv_rss_je_all": []}), "je", "release")
-        and version_updates_enabled(_session({"mcv_rss_je_all": None}), "je", "release")
+        version_updates_enabled(_session(), "all")
+        and version_updates_enabled(_session(), "dev")
+        and version_updates_enabled(_session(), "release")
+        and not version_updates_enabled(_session(), "unknown")
+        and not version_updates_enabled(_session({"mcv_rss_je_all": False}), "dev")
+        and not version_updates_enabled(_session({"mcv_rss_je_all": False}), "release")
+        and not version_updates_enabled(_session({"mcv_rss_je_dev": False}), "dev")
+        and version_updates_enabled(_session({"mcv_rss_je_dev": False}), "release")
+        and not version_updates_enabled(_session({"mcv_rss_je_release": False}), "release")
+        and version_updates_enabled(_session({"mcv_rss_je_release": False}), "dev")
+        and not version_updates_enabled(_session({"mcv_rss_je_all": False, "mcv_rss_je_dev": True}), "dev")
+        and version_updates_enabled(_session({"mcv_rss_je_dev": True}), "dev")
+        and version_updates_enabled(_session({"mcv_rss_je_all": "yes"}), "release")
+        and not version_updates_enabled(_session({"mcv_rss_je_all": []}), "release")
+        and version_updates_enabled(_session({"mcv_rss_je_all": None}), "release")
+        and not version_updates_enabled(_message_session({"mcv_rss_je_all": False}), "dev")
     )
 
 
-async def _test_filtering():
+async def _test_java_filtering():
     sessions = [
         _session(),
         _session({"mcv_rss_je_all": False}),
         _session({"mcv_rss_je_dev": False}),
-        _session({"mcv_rss_be_dev": True}),
+        _session({"mcv_rss_je_release": False}),
     ]
     return (
-        filter_version_sessions(sessions, "je", "dev") == [sessions[0], sessions[3]]
-        and filter_version_sessions(sessions, "je", "release") == [sessions[0], sessions[2], sessions[3]]
-        and filter_version_sessions(sessions, "be", "dev") == sessions
+        filter_version_sessions(sessions, "dev") == [sessions[0], sessions[3]]
+        and filter_version_sessions(sessions, "release") == [sessions[0], sessions[2]]
+        and filter_version_sessions(sessions, "unknown") == []
+    )
+
+
+async def _test_bedrock_defaults_and_channels():
+    return (
+        bedrock_version_updates_enabled(_session(), "all")
+        and bedrock_version_updates_enabled(_session(), "dev")
+        and bedrock_version_updates_enabled(_session(), "release")
+        and bedrock_version_channel_enabled(_session(), "release", "google")
+        and bedrock_version_channel_enabled(_session(), "release", "official")
+        and not bedrock_version_channel_enabled(_session(), "release", "gdk")
+        and bedrock_version_channel_enabled(_session(), "dev", "official")
+        and not bedrock_version_channel_enabled(_session(), "dev", "google")
+        and not bedrock_version_channel_enabled(_session(), "dev", "gdk")
+        and not bedrock_version_updates_enabled(_session({"mcv_rss_be_all": False}), "release")
+        and not bedrock_version_updates_enabled(_session({"mcv_rss_be_release": False}), "release")
+        and bedrock_version_updates_enabled(_session({"mcv_rss_be_release": False}), "dev")
+        and not bedrock_version_channel_enabled(_session({"mcv_rss_be_release_google": False}), "release", "google")
+        and bedrock_version_channel_enabled(_session({"mcv_rss_be_release_official": False}), "release", "google")
+        and not bedrock_version_channel_enabled(_session({"mcv_rss_be_dev_official": False}), "dev", "official")
+        and not bedrock_version_channel_enabled(_session({"mcv_rss_be_dev_gdk": True}), "dev", "gdk")
+        and bedrock_version_updates_enabled(_session({"mcv_rss_be_dev_gdk": True}), "dev_gdk")
+        and not bedrock_version_updates_enabled(_session({"mcv_rss_be_release_gdk": True}), "release_gdk")
+        and not bedrock_version_updates_enabled(_message_session({"mcv_rss_be_all": False}), "dev")
+    )
+
+
+async def _test_bedrock_filtering():
+    sessions = [
+        _session(),
+        _session({"mcv_rss_be_all": False}),
+        _session({"mcv_rss_be_dev": False}),
+        _session({"mcv_rss_be_dev_official": False}),
+    ]
+    return (
+        filter_bedrock_version_sessions(sessions, "dev", "official") == [sessions[0], sessions[1], sessions[3]]
+        and filter_bedrock_version_sessions(sessions, "release", "google") == [sessions[0], sessions[2], sessions[3]]
+        and filter_bedrock_version_sessions(sessions, "dev", "google") == []
     )
 
 
@@ -107,8 +143,10 @@ async def _test_gdk_version_parsing():
 
 @func_case
 async def test_mcv_rss_version_push_settings(tester: Tester):
-    await tester.test(_test_defaults_and_overrides, "Minecraft 版本推送默认值与群组覆盖测试")
-    await tester.test(_test_filtering, "Minecraft 版本推送场景过滤测试")
+    await tester.test(_test_java_defaults_and_overrides, "Minecraft Java 版版本推送默认值与群组覆盖测试")
+    await tester.test(_test_java_filtering, "Minecraft Java 版版本推送场景过滤测试")
+    await tester.test(_test_bedrock_defaults_and_channels, "Minecraft 基岩版版本推送渠道与群组覆盖测试")
+    await tester.test(_test_bedrock_filtering, "Minecraft 基岩版版本推送场景过滤测试")
     await tester.test(_test_gdk_version_parsing, "Minecraft GDK 版本解析测试")
     await tester.test(_test_gdk_auth_payload, "Minecraft GDK Xbox Live 身份验证参数测试")
     await tester.test(_test_official_bedrock_release_title, "Minecraft 官方基岩版正式版标题解析测试")
