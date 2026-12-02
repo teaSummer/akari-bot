@@ -1,8 +1,20 @@
 {
-    "mcv_rss.help.mcbv-rss.desc": "When enabled, the bot will automatically push message when the store updates Bedrock Edition.",
     "mcv_rss.help.mcv-jira-rss.desc": "When enabled, the bot will automatically push message when Mojira updates Java Edition.",
     "mcv_rss.help.mcv-rss.desc": "When enabled, the bot will automatically push message when Minecraft Launcher updates Java Edition.",
-    "mcv_rss.message.mcbv-rss": "Bedrock Edition ${version} is now released in Google Play Store.",
-    "mcv_rss.message.mcv-rss.release": "${version} is now released in Minecraft Launcher.\nUpdate time: ${record_time}\nPost time: ${posted_time}",
-    "mcv_rss.message.mcv-rss.snapshot": "Snapshot ${version} is now released in Minecraft Launcher.\nUpdate time: ${record_time}\nPost time: ${posted_time}"
+    "mcv_rss.message.mcv-rss.release": "${version} is now released in Minecraft Launcher.\\nUpdate time: ${record_time}\\nPost time: ${posted_time}",
+    "mcv_rss.message.mcv-rss.snapshot": "Snapshot ${version} is now released in Minecraft Launcher.\\nUpdate time: ${record_time}\\nPost time: ${posted_time}",
+    "mcv_rss.help.settings": "Configure Minecraft Java Edition update pushes (<all|dev|release> <on|off|status>).",
+    "mcv_rss.help.status": "View the current Minecraft Java Edition update push settings.",
+    "mcbv_rss.help.mcbv-rss.desc": "When enabled, the bot will automatically push Bedrock Edition store updates.",
+    "mcbv_rss.message.mcbv-rss": "Bedrock Edition ${version} is now released in ${platform} store.",
+    "mcbv_rss.message.mcbv-rss.preview": "Minecraft Bedrock ${platform} preview/beta is now ${version}.",
+    "mcbv_rss.message.settings.invalid-channel": "Push type must be all, dev, or release.",
+    "mcbv_rss.message.settings.invalid-platform": "Platform must be google, official, or gdk.",
+    "mcbv_rss.message.settings.invalid-action": "Action must be on, off, or status.",
+    "mcbv_rss.message.settings.status": "Minecraft BE ${channel} update push is currently ${enabled}.",
+    "mcbv_rss.message.settings.updated": "Minecraft BE ${channel} update push has been set to ${enabled}.",
+    "mcbv_rss.help.settings": "Configure Minecraft Bedrock Edition update pushes.\nUsage: <all|dev|release> <on|off|status>; or <dev|release> <google|official|gdk> <on|off|status>.",
+    "mcbv_rss.help.status": "View the current Minecraft Bedrock Edition update push settings.",
+    "mcv_rss.message.settings.enabled": "Enabled",
+    "mcv_rss.message.settings.disabled": "Disabled"
 }
