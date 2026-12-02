@@ -1,8 +1,20 @@
 {
-    "mcv_rss.help.mcbv-rss.desc": "啟用後商店更新 Minecraft 基岩版時會自動推播訊息。",
     "mcv_rss.help.mcv-jira-rss.desc": "啟用後 Mojira 更新 Java 版時會自動推播訊息。",
     "mcv_rss.help.mcv-rss.desc": "啟用後 Minecraft 啟動器更新 Java 版時會自動推播訊息。",
-    "mcv_rss.message.mcbv-rss": "Google Play 商店已更新基岩版 ${version} 正式版。",
     "mcv_rss.message.mcv-rss.release": "啟動器已更新 ${version} 正式版。\n更新時間：${record_time}\n推播時間：${posted_time}",
-    "mcv_rss.message.mcv-rss.snapshot": "啟動器已更新 ${version} 快照。\n更新時間：${record_time}\n推播時間：${posted_time}"
+    "mcv_rss.message.mcv-rss.snapshot": "啟動器已更新 ${version} 快照。\n更新時間：${record_time}\n推播時間：${posted_time}",
+    "mcv_rss.help.status": "查看目前 Java 版 Minecraft 更新推播設定。",
+    "mcbv_rss.help.mcbv-rss.desc": "啟用後商店更新 Minecraft 基岩版時會自動推播訊息。",
+    "mcbv_rss.message.mcbv-rss": "Google Play 商店已更新基岩版 ${version} 正式版。",
+    "mcbv_rss.help.settings": "設定基岩版 Minecraft 更新推播。\n使用：<all|dev|release> <on|off>；或 <dev|release> <google|official|gdk> <on|off>。",
+    "mcbv_rss.help.status": "查看目前基岩版 Minecraft 更新推播設定。",
+    "mcv_rss.message.settings.enabled": "開啟",
+    "mcv_rss.message.settings.disabled": "關閉",
+    "mcv_rss.help.settings": "設定 Java 版 Minecraft 更新推播（<all|dev|release> <on|off>）。",
+    "mcbv_rss.message.mcbv-rss.preview": "Minecraft 基岩版 ${platform} 預覽/測試版已更新至 ${version}。",
+    "mcbv_rss.message.settings.invalid-channel": "推播類型只能是 all、dev 或 release。",
+    "mcbv_rss.message.settings.invalid-platform": "平台只能是 google、official 或 gdk。",
+    "mcbv_rss.message.settings.invalid-action": "操作只能是 on 或 off。",
+    "mcbv_rss.message.settings.status": "Minecraft BE ${channel} 更新推播目前為 ${enabled}。",
+    "mcbv_rss.message.settings.updated": "已將 Minecraft BE ${channel} 更新推播設定為 ${enabled}。"
 }

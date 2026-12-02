@@ -1,0 +1,18 @@
+{
+    "oauth.help.status": "List all supported OAuth providers, their authorization purposes, and authorization status.",
+    "oauth.help.grant": "Grant authorization to the specified OAuth provider.",
+    "oauth.help.revoke": "Revoke authorization for the specified OAuth provider.",
+    "oauth.message.status.empty": "No OAuth providers are currently available.",
+    "oauth.message.status.granted": "${provider}\nPurpose: ${purpose}\nStatus: Granted\nGrant time: ${grant_time}",
+    "oauth.message.status.not-granted": "${provider}\nPurpose: ${purpose}\nStatus: Not granted",
+    "oauth.message.private-only": "For security reasons, OAuth commands can only be used in private chats.",
+    "oauth.message.grant.pending": "Open ${url} and enter code ${code} to complete authorization for ${provider}.\nCode expires in ${expires} seconds.",
+    "oauth.message.grant.success": "${provider} authorization succeeded.",
+    "oauth.message.grant.failed": "${provider} authorization failed or expired.",
+    "oauth.message.grant.invalidated": "The previous authorization was revoked, so this authorization request was rejected.",
+    "oauth.message.revoke.success": "${provider} authorization revoked.",
+    "oauth.message.revoke.not-granted": "No authorization has been granted to ${provider}.",
+    "oauth.message.provider.unsupported": "Unsupported OAuth provider: ${provider}.",
+    "oauth.provider.microsoft.name": "Microsoft",
+    "oauth.provider.microsoft.purpose": "Minecraft Bedrock Edition version queries and update pushes."
+}

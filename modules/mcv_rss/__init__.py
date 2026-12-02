@@ -3,14 +3,12 @@ from datetime import datetime
 
 import orjson
 from bs4 import BeautifulSoup
-from google_play_scraper import app as google_play_scraper
 
 from core.builtins.bot import Bot
 from core.builtins.message.chain import MessageChain
 from core.builtins.message.internal import I18NContext, FormattedTime
 from core.component import module
 from core.config.core import CoreConfig
-from core.constants import Secret
 from core.logger import Logger
 from core.scheduler import IntervalTrigger
 from core.utils.http import get_url
@@ -24,6 +22,47 @@ RELEASE_CANDIDATE_PATTERN = re.compile(r"^(?P<major>[\d.]+)-rc-?(?P<patch>\d+)$"
 RELEASE_PATTERN = re.compile(r"^\d{1,2}\.\d+(\.\d+)?$")
 
 CHANGELOG_URL_PREFIX = "https://www.minecraft.net/en-us/article/minecraft"
+
+BETA_PREVIEW_SECTION_URL = (
+    "https://feedback.minecraft.net/hc/en-us/sections/360001185332-Beta-and-Preview-Information-and-Changelogs"
+)
+VERSION_UPDATE_TARGET_KEYS = {
+    "all": "mcv_rss_je_all",
+    "dev": "mcv_rss_je_dev",
+    "release": "mcv_rss_je_release",
+}
+VERSION_UPDATE_DEFAULTS = {"all": True, "dev": True, "release": True}
+
+
+def _get_version_target_data(session):
+    target_union_info = getattr(session, "target_union_info", None)
+    if target_union_info is None:
+        session_info = getattr(session, "session_info", None)
+        target_union_info = getattr(session_info, "target_union_info", None)
+    target_data = getattr(target_union_info, "target_data", {}) if target_union_info else {}
+    return target_data if isinstance(target_data, dict) else {}
+
+
+def version_updates_enabled(session, channel: str) -> bool:
+    if channel not in VERSION_UPDATE_TARGET_KEYS:
+        return False
+    target_data = _get_version_target_data(session)
+    if not bool(target_data.get(VERSION_UPDATE_TARGET_KEYS["all"], VERSION_UPDATE_DEFAULTS["all"])):
+        return False
+    return bool(target_data.get(VERSION_UPDATE_TARGET_KEYS[channel], VERSION_UPDATE_DEFAULTS[channel]))
+
+
+def filter_version_sessions(session_list, channel: str):
+    return [session for session in session_list if version_updates_enabled(session, channel)]
+
+
+async def post_version_update(module_name: str, message: MessageChain, channel: str):
+    sessions = await Bot.get_enabled_this_module(module_name)
+    await Bot.post_message(
+        module_name,
+        message=message,
+        session_list=filter_version_sessions(sessions, channel),
+    )
 
 
 def get_changelog_url(version: str) -> str | None:
@@ -60,26 +99,67 @@ async def get_article(version):
     return "", ""
 
 
-startup_mute = [True, True]
+startup_mute = True
 
 mcv_rss = module(
     "mcv-rss",
     developers=["OasisAkari", "Dianliang233"],
-    # recommend_modules=["mcv_jira_rss"],
     desc="{I18N:mcv_rss.help.mcv-rss.desc}",
     alias=["mcv_rss", "mcvrss"],
     doc=True,
     rss=True,
 )
 
-mcbv_rss = module(
-    "mcbv-rss",
-    developers=["OasisAkari"],
-    desc="{I18N:mcv_rss.help.mcbv-rss.desc}",
-    alias=["mcbv_rss", "mcbvrss"],
-    doc=True,
-    rss=True,
+
+@mcv_rss.command(
+    "{{I18N:mcv_rss.help.status}}",
+    available_without_enable=True,
 )
+async def _(msg: Bot.MessageSession):
+    status = []
+    for channel in ("all", "dev", "release"):
+        status.append(
+            I18NContext(
+                "mcv_rss.message.settings.status",
+                edition="JE",
+                channel=channel,
+                enabled=str(
+                    I18NContext(
+                        "mcv_rss.message.settings.enabled"
+                        if version_updates_enabled(msg, channel)
+                        else "mcv_rss.message.settings.disabled"
+                    )
+                ),
+            )
+        )
+    await msg.finish(MessageChain.assign(status))
+
+
+@mcv_rss.command(
+    "<channel> <action> {{I18N:mcv_rss.help.settings}}",
+    required_admin=True,
+    available_without_enable=True,
+)
+async def _(msg: Bot.MessageSession, channel: str, action: str):
+    channel = channel.lower()
+    action = action.lower()
+    if channel not in VERSION_UPDATE_TARGET_KEYS:
+        await msg.finish(I18NContext("mcv_rss.message.settings.invalid-channel"))
+    if action not in {"on", "off"}:
+        await msg.finish(I18NContext("mcv_rss.message.settings.invalid-action"))
+
+    new_value = action == "on"
+    await msg.session_info.target_union_info.edit_target_data(VERSION_UPDATE_TARGET_KEYS[channel], new_value)
+    await msg.finish(
+        I18NContext(
+            "mcv_rss.message.settings.updated",
+            channel=channel,
+            enabled=str(
+                I18NContext("mcv_rss.message.settings.enabled" if new_value else "mcv_rss.message.settings.disabled")
+            ),
+        )
+    )
+
 
 # for future use
 
@@ -117,33 +197,33 @@ async def _():
             if v.get("id") == snapshot:
                 time_snapshot = datetime.fromisoformat(v.get("releaseTime", "")).timestamp()
 
-        if release not in verlist:
+        if release and release not in verlist:
             Logger.info(f"Huh, we found {release}.")
-
-            if not startup_mute[0]:
-                await Bot.post_message(
+            if not startup_mute:
+                await post_version_update(
                     "mcv-rss",
-                    message=MessageChain.assign(
+                    MessageChain.assign(
                         [
                             I18NContext(
                                 "mcv_rss.message.mcv-rss.release",
                                 version=release,
                                 record_time=FormattedTime(time_release, simple=True),
                                 posted_time=FormattedTime(datetime.now().timestamp(), simple=True),
-                            ),
+                            )
                         ]
                     ),
+                    "release",
                 )
             verlist.append(release)
             await update_stored_list(Bot.Info.client_name, "mcv_rss", verlist)
             article = await get_article(release)
             if article[0] != "":
-                get_stored_news_title = await get_stored_list(Bot.Info.client_name, "mcnews")
-                if article[1] not in get_stored_news_title:
-                    if not startup_mute[0]:
-                        await Bot.post_message(
+                news_titles = await get_stored_list(Bot.Info.client_name, "mcnews")
+                if article[1] not in news_titles:
+                    if not startup_mute:
+                        await post_version_update(
                             "minecraft-news",
-                            message=MessageChain.assign(
+                            MessageChain.assign(
                                 [
                                     I18NContext(
                                         "minecraft_news.message.update_log",
@@ -152,70 +232,35 @@ async def _():
                                     )
                                 ]
                             ),
+                            "release",
                         )
-                    get_stored_news_title.append(article[1])
-                    await update_stored_list(Bot.Info.client_name, "mcnews", get_stored_news_title)
-        if snapshot not in verlist:
+                    news_titles.append(article[1])
+                    await update_stored_list(Bot.Info.client_name, "mcnews", news_titles)
+
+        if snapshot and snapshot not in verlist:
             Logger.info(f"Huh, we found {snapshot}.")
-            if not startup_mute[0]:
-                await Bot.post_message(
+            if not startup_mute:
+                await post_version_update(
                     "mcv-rss",
-                    message=MessageChain.assign(
+                    MessageChain.assign(
                         [
                             I18NContext(
                                 "mcv_rss.message.mcv-rss.snapshot",
-                                version=file["latest"]["snapshot"],
+                                version=snapshot,
                                 record_time=FormattedTime(time_snapshot, simple=True),
                                 posted_time=FormattedTime(datetime.now().timestamp(), simple=True),
-                            ),
+                            )
                         ]
                     ),
+                    "dev",
                 )
             verlist.append(snapshot)
             await update_stored_list(Bot.Info.client_name, "mcv_rss", verlist)
-            article = await get_article(snapshot)
-            if article[0] != "":
-                get_stored_news_title = await get_stored_list(Bot.Info.client_name, "mcnews")
-                if article[1] not in get_stored_news_title:
-                    if not startup_mute[0]:
-                        await Bot.post_message(
-                            "minecraft-news",
-                            message=MessageChain.assign(
-                                [
-                                    I18NContext(
-                                        "minecraft_news.message.update_log",
-                                        version=snapshot,
-                                        article=article[0],
-                                    )
-                                ]
-                            ),
-                        )
-                    get_stored_news_title.append(article[1])
-                    await update_stored_list(Bot.Info.client_name, "mcnews", get_stored_news_title)
-        startup_mute[0] = False
+        startup_mute = False
     except Exception:
         if CoreConfig.debug:
             Logger.exception()
 
 
-@mcbv_rss.schedule(IntervalTrigger(seconds=180))
-async def _():
-    global startup_mute
-    if Secret.ip_country == "China" or not Secret.ip_country:
-        return  # 中国大陆无法访问Google Play商店
-    try:
-        verlist = await get_stored_list(Bot.Info.client_name, "mcbv_rss")
-        version = google_play_scraper("com.mojang.minecraftpe")["version"]
-        if version not in verlist:
-            Logger.info(f"Huh, we found Bedrock {version}.")
-            if not startup_mute[1]:
-                await Bot.post_message(
-                    "mcbv-rss",
-                    message=MessageChain.assign([I18NContext("mcv_rss.message.mcbv-rss", version=version)]),
-                )
-                verlist.append(version)
-            await update_stored_list(Bot.Info.client_name, "mcbv_rss", verlist)
-        startup_mute[1] = False
-    except Exception:
-        if CoreConfig.debug:
-            Logger.exception()
+# Load the Bedrock Edition RSS module as part of the package.
+from . import mcbv as mcbv

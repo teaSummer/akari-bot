@@ -1,0 +1,17 @@
+{
+    "oauth.help.status": "列出所有支持的 OAuth 服務提供商、授權用途及授權狀態。",
+    "oauth.help.grant": "向指定的 OAuth 服務提供商授予授權。",
+    "oauth.help.revoke": "撤銷指定 OAuth 服務提供商的授權。",
+    "oauth.message.status.empty": "目前沒有可用的 OAuth 服務提供商。",
+    "oauth.message.status.granted": "${provider}\n用途：${purpose}\n狀態：已授權\n授權時間：${grant_time}",
+    "oauth.message.status.not-granted": "${provider}\n用途：${purpose}\n狀態：未授權",
+    "oauth.message.private-only": "基於安全考量，OAuth 相關指令只能在私聊中使用。",
+    "oauth.message.grant.pending": "請開啟 ${url} 並輸入代碼 ${code} 完成 ${provider} 的授權。\n驗證碼有效期：${expires} 秒。",
+    "oauth.message.grant.success": "${provider} 授權成功。",
+    "oauth.message.grant.failed": "${provider} 授權失敗或已過期。",
+    "oauth.message.grant.invalidated": "先前已撤銷對 ${provider} 的授權，因此拒絕本次授權請求。",
+    "oauth.message.revoke.success": "成功撤銷 ${provider} 的授權。",
+    "oauth.message.provider.unsupported": "不支援的 OAuth 服務提供商：${provider}。",
+    "oauth.provider.microsoft.name": "Microsoft",
+    "oauth.provider.microsoft.purpose": "Minecraft 基岩版版本查詢/推送。"
+}
